@@ -163,12 +163,12 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   <div className="rounded-2xl bg-slate-800/80 border border-slate-700 p-4 space-y-3">
                     {offlineSlot.status === 'gathering' ? (
                       <p className="text-xs text-slate-300 text-center py-4">
-                        Preparing local hotspot handshake...
+                        Creating Table Pass...
                       </p>
                     ) : (
                       <>
                         <p className="text-xs font-semibold text-amber-300">
-                          1. Copy &amp; send this Offer code to your friend
+                          1. Copy &amp; send this Table Pass code to your friend
                         </p>
                         <textarea
                           readOnly
@@ -176,7 +176,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                           value={offlineSlot.offerToken}
                           onClick={(e) => e.currentTarget.select()}
                           className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-mono-num text-slate-200 resize-none focus:outline-none"
-                          aria-label="Host Offer code"
+                          aria-label="Table Pass code"
                         />
                         <button
                           type="button"
@@ -184,19 +184,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                           className="w-full min-h-[40px] px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold flex items-center justify-center gap-2"
                         >
                           {copiedOffer ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                          <span>{copiedOffer ? 'Offer Copied!' : 'Copy Offer Code'}</span>
+                          <span>{copiedOffer ? 'Table Pass Copied!' : 'Copy Table Pass'}</span>
                         </button>
 
                         <div className="pt-2 border-t border-slate-700 space-y-2">
                           <p className="text-xs font-semibold text-blue-300">
-                            2. Paste friend&apos;s Answer code
+                            2. Paste friend&apos;s Reply Pass code
                           </p>
                           <input
                             type="text"
                             value={answerInput}
                             onChange={(e) => setAnswerInput(e.target.value)}
-                            placeholder="Paste Answer code..."
-                            aria-label="Friend Answer code"
+                            placeholder="Paste Reply Pass code..."
+                            aria-label="Friend Reply Pass code"
                             className="w-full min-h-[42px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-mono-num text-white placeholder:font-sans placeholder-slate-500"
                           />
                           <button

@@ -10,7 +10,6 @@ import {
   Copy,
   Check,
   User,
-  Download,
   Smartphone,
   X,
 } from 'lucide-react';
@@ -56,20 +55,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onDismissSaved,
 }) => {
   const [pinInput, setPinInput] = useState('');
-  const [offerInput, setOfferInput] = useState('');
-  const [copiedAnswer, setCopiedAnswer] = useState(false);
-  const [installHelpModal, setInstallHelpModal] = useState<'none' | 'pwa_guide' | 'apk_missing'>('none');
+  const [tablePassInput, setTablePassInput] = useState('');
+  const [copiedReply, setCopiedReply] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false);
 
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const isBusy = status === 'creating' || status === 'connecting';
 
-  const handleCopyAnswer = async () => {
+  const handleCopyReply = async () => {
     if (!offlineGuestAnswer) return;
     try {
       await navigator.clipboard.writeText(offlineGuestAnswer);
-      setCopiedAnswer(true);
-      window.setTimeout(() => setCopiedAnswer(false), 2000);
+      setCopiedReply(true);
+      window.setTimeout(() => setCopiedReply(false), 2000);
     } catch {
       // ignore
     }
@@ -80,27 +79,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       await install();
       return;
     }
-    setInstallHelpModal('pwa_guide');
-  };
-
-  const handleApkDownloadClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault();
-    try {
-      const res = await fetch('/uno-lan.apk', { method: 'HEAD' });
-      const contentType = res.headers.get('content-type') || '';
-      if (res.ok && !contentType.includes('text/html')) {
-        const a = document.createElement('a');
-        a.href = '/uno-lan.apk';
-        a.download = 'UNO-LAN.apk';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        return;
-      }
-    } catch {
-      // fall through to modal
-    }
-    setInstallHelpModal('apk_missing');
+    setShowInstallGuide(true);
   };
 
   return (
@@ -153,11 +132,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </h1>
 
           <p className="mt-3 text-sm sm:text-base text-slate-300 max-w-md leading-relaxed">
-            Zero servers, zero accounts, instant phone-to-phone play over your local router or mobile hotspot.
+            Gather your squad on one Wi-Fi or hotspot, shuffle the deck, and drop +4s together—no sign-ups, just pure UNO.
           </p>
 
           <p className="mt-4 text-xs text-slate-400">
-            2–12+ Players <span aria-hidden="true">·</span> Auto-Scaling 108–324 Cards <span aria-hidden="true">·</span> Direct WebRTC
+            2–12+ Players • +2/+4 Stacking • Real UNO! &amp; Caught! Rules
           </p>
 
           {/* Reconnect Banner if previous session saved */}
@@ -191,47 +170,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           )}
 
-          {/* Install App / Download APK Section */}
-          <div className="mt-6 w-full max-w-md bg-slate-900/75 border border-slate-800 rounded-2xl p-4 text-left">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div>
+          {/* Install App Card (automatically hidden when already installed / standalone) */}
+          {!isInstalled && (
+            <div className="mt-6 w-full max-w-md bg-slate-900/75 border border-slate-800 rounded-2xl p-4 text-left flex items-center justify-between gap-3">
+              <div className="min-w-0">
                 <h2 className="font-display font-bold text-sm text-white">
-                  Install App / Download APK
+                  Install App
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Launch letsplayuno full-screen from your home screen
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Add letsplayuno to your home screen for full-screen play
                 </p>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {!isInstalled ? (
-                <button
-                  type="button"
-                  onClick={handleInstallAppClick}
-                  className="min-h-[44px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Smartphone className="w-4 h-4 shrink-0" />
-                  <span>Install App</span>
-                </button>
-              ) : (
-                <div className="min-h-[44px] px-4 rounded-xl bg-slate-800 border border-slate-700 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 whitespace-nowrap">
-                  <Check className="w-4 h-4 shrink-0" />
-                  <span>App Installed</span>
-                </div>
-              )}
-
-              <a
-                href="/uno-lan.apk"
-                download="UNO-LAN.apk"
-                onClick={handleApkDownloadClick}
-                className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              <button
+                type="button"
+                onClick={handleInstallAppClick}
+                className="min-h-[44px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Download className="w-4 h-4 shrink-0 text-amber-400" />
-                <span>Download APK</span>
-              </a>
+                <Smartphone className="w-4 h-4 shrink-0" />
+                <span>Install App</span>
+              </button>
             </div>
-          </div>
+          )}
         </section>
 
         {/* Right Interactive Setup Card */}
@@ -260,41 +220,41 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           </div>
 
-          {/* Connection Mode Selector */}
+          {/* Connection Mode Selector (Strict equal-width 2-column grid, mobile-safe) */}
           <div className="mt-5">
             <span className="block text-xs font-semibold text-slate-300 mb-2">
               Connection Mode
             </span>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-800 rounded-2xl border border-slate-700/70">
+            <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-800 rounded-2xl border border-slate-700/70 overflow-hidden">
               <button
                 type="button"
                 onClick={() => onChangeMode('lan')}
-                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                className={`w-full min-w-0 min-h-[44px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap text-center truncate ${
                   mode === 'lan'
                     ? 'bg-slate-950 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <Wifi className="w-4 h-4 shrink-0 text-emerald-400" />
-                <span>Fast LAN Code</span>
+                <span className="truncate">Quick PIN</span>
               </button>
               <button
                 type="button"
                 onClick={() => onChangeMode('offline')}
-                className={`min-h-[44px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                className={`w-full min-w-0 min-h-[44px] px-2.5 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap text-center truncate ${
                   mode === 'offline'
                     ? 'bg-slate-950 text-white shadow'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <WifiOff className="w-4 h-4 shrink-0 text-amber-400" />
-                <span>Pure Offline Hotspot</span>
+                <span className="truncate">Offline Hotspot</span>
               </button>
             </div>
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-slate-400 leading-relaxed">
               {mode === 'lan'
-                ? 'Quick 4-digit Room PIN. Game data stays direct over local Wi-Fi or Hotspot.'
-                : '100% internet-free raw WebRTC (iceServers: []). Uses compact copy-paste Offer/Answer codes.'}
+                ? "Host a table to get a 4-digit Room PIN, or enter a friend's PIN to jump straight into the match."
+                : 'Playing with zero mobile data? Share the Table Pass code with friends on the same hotspot to deal cards.'}
             </p>
           </div>
 
@@ -357,26 +317,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <>
                   <input
                     type="text"
-                    value={offerInput}
-                    onChange={(e) => setOfferInput(e.target.value)}
-                    placeholder="Paste Host Offer code..."
-                    aria-label="Host Offer code"
+                    value={tablePassInput}
+                    onChange={(e) => setTablePassInput(e.target.value)}
+                    placeholder="Paste Table Pass code..."
+                    aria-label="Table Pass code"
                     className="w-full min-h-[46px] px-3.5 rounded-2xl bg-slate-800 border border-slate-700 text-white text-xs font-mono-num placeholder:font-sans placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400"
                   />
                   <button
                     type="button"
-                    disabled={!offerInput.trim() || isBusy}
-                    onClick={() => onJoinOfflineOffer(offerInput)}
+                    disabled={!tablePassInput.trim() || isBusy}
+                    onClick={() => onJoinOfflineOffer(tablePassInput)}
                     className="w-full min-h-[46px] px-5 rounded-2xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
                   >
                     <LogIn className="w-4 h-4" />
-                    <span>Accept Offer &amp; Generate Answer</span>
+                    <span>Join with Table Pass</span>
                   </button>
                 </>
               ) : (
                 <div className="rounded-2xl bg-slate-800/90 border border-slate-700 p-4 space-y-3 text-center">
                   <p className="text-xs font-semibold text-amber-300">
-                    Step 2: Copy &amp; send this Answer code back to the Host
+                    Step 2: Copy &amp; send this Reply Pass back to the Host
                   </p>
                   <textarea
                     readOnly
@@ -384,15 +344,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     value={offlineGuestAnswer}
                     onClick={(e) => e.currentTarget.select()}
                     className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-mono-num text-slate-200 resize-none focus:outline-none"
-                    aria-label="Generated Answer code"
+                    aria-label="Generated Reply Pass code"
                   />
                   <button
                     type="button"
-                    onClick={handleCopyAnswer}
+                    onClick={handleCopyReply}
                     className="w-full min-h-[44px] px-4 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold flex items-center justify-center gap-2"
                   >
-                    {copiedAnswer ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedAnswer ? 'Answer Copied!' : 'Copy Answer Code'}</span>
+                    {copiedReply ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                    <span>{copiedReply ? 'Reply Pass Copied!' : 'Copy Reply Pass'}</span>
                   </button>
                 </div>
               )}
@@ -406,21 +366,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <p className="text-xs text-slate-500">Designed &amp; developed by Anurag jadoun</p>
       </footer>
 
-      {/* Install / APK Guidance Modal */}
-      {installHelpModal !== 'none' && (
+      {/* Install Guidance Modal */}
+      {showInstallGuide && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display font-bold text-lg text-white">
-                {installHelpModal === 'apk_missing'
-                  ? 'Use 1-Tap App Install'
-                  : isIOS
-                    ? 'Install on iPhone / iPad'
-                    : 'Install letsplayuno'}
+                {isIOS ? 'Install on iPhone / iPad' : 'Install letsplayuno'}
               </h3>
               <button
                 type="button"
-                onClick={() => setInstallHelpModal('none')}
+                onClick={() => setShowInstallGuide(false)}
                 className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center"
                 aria-label="Close modal"
               >
@@ -428,29 +384,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </button>
             </div>
 
-            {installHelpModal === 'apk_missing' ? (
-              <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
-                <p>
-                  The standalone <span className="font-mono-num text-white">/uno-lan.apk</span> package is not hosted on this server yet.
-                </p>
-                <p>
-                  For full-screen offline play right now, tap <strong>Install App</strong> above to add <strong>letsplayuno</strong> directly to your Android or iOS home screen.
-                </p>
-                {isInstallable && (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setInstallHelpModal('none');
-                      await install();
-                    }}
-                    className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2"
-                  >
-                    <Smartphone className="w-4 h-4" />
-                    <span>Install App Now</span>
-                  </button>
-                )}
-              </div>
-            ) : isIOS ? (
+            {isIOS ? (
               <p className="text-xs text-slate-300 leading-relaxed">
                 1. Tap the <strong>Share</strong> button in Safari&apos;s toolbar.<br />
                 2. Scroll down and tap <strong>Add to Home Screen</strong>.<br />
@@ -464,7 +398,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => setInstallHelpModal('none')}
+              onClick={() => setShowInstallGuide(false)}
               className="mt-4 w-full min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
             >
               Got it
