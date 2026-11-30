@@ -42,11 +42,12 @@ export interface PublicPlayer {
   isHost: boolean;
   connected: boolean;
   cardCount: number;
-  saidUno: boolean;
 }
 
 export interface HostPlayer extends PublicPlayer {
   hand: UnoCard[];
+  calledUno: boolean;
+  unoVulnerable: boolean;
 }
 
 export interface ActiveReaction {
@@ -73,8 +74,6 @@ export interface PublicGameState {
   pendingDrawType: 'draw2' | 'wild4' | null;
   awaitingFirstWildColor: boolean;
   hasDrawnThisTurn: boolean;
-  unoVulnerablePlayerId: string | null;
-  catchablePlayerId: string | null;
   winnerId: string | null;
   lastActionText: string;
   lastSoundEvent: SoundEvent | null;
@@ -127,7 +126,6 @@ export type ClientToHostMessage =
     }
   | {
       type: 'catch_uno';
-      targetPlayerId: string;
     }
   | {
       type: 'reaction';

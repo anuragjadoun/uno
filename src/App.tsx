@@ -19,6 +19,13 @@ export default function App() {
   const [muted, setMuted] = useState<boolean>(() => soundEngine.isMuted());
   const [savedRoom, setSavedRoom] = useState<ActiveRoomSession | null>(() => getActiveRoom());
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+  const [localToast, setLocalToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!localToast) return;
+    const t = window.setTimeout(() => setLocalToast(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [localToast]);
 
   const session = useUnoSession(playerName);
   const {
@@ -185,6 +192,7 @@ export default function App() {
           onPassTurn={passTurn}
           onCallUno={callUno}
           onCatchUno={catchUno}
+          onInvalidTap={(msg) => setLocalToast(msg)}
           onSendReaction={sendReaction}
           onPlayAgain={startGame}
           onReturnToLobby={returnToLobby}
@@ -193,9 +201,9 @@ export default function App() {
       )}
 
       {/* Non-blocking Toast Alert */}
-      {toastMsg && (
+      {(toastMsg || localToast) && (
         <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-slate-900 border border-amber-400/50 text-amber-200 text-xs font-semibold shadow-2xl pointer-events-none">
-          {toastMsg}
+          {localToast || toastMsg}
         </div>
       )}
 

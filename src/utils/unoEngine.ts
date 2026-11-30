@@ -83,10 +83,6 @@ export function getDeckCountForPlayers(playerCount: number): number {
 
 /**
  * Builds complete 108-card standard UNO decks.
- * Per deck:
- * - For each color (4): one 0, two each of 1-9, two Skip, two Reverse, two Draw Two (+2) = 25 * 4 = 100
- * - 4 Wild, 4 Wild Draw Four (+4) = 8
- * Total = 108 cards per deck.
  */
 export function buildUnoDeck(deckCount: number): UnoCard[] {
   const deck: UnoCard[] = [];
@@ -195,7 +191,7 @@ function drawFromPiles(
   for (let i = 0; i < count; i++) {
     if (currentDraw.length === 0) {
       if (currentDiscard.length <= 1) {
-        break; // No cards left anywhere
+        break;
       }
       const topCard = currentDiscard[currentDiscard.length - 1];
       const recyclable = currentDiscard.slice(0, -1);
@@ -212,6 +208,21 @@ function drawFromPiles(
   return { drawn, drawPile: currentDraw, discardPile: currentDiscard, reshuffled };
 }
 
+function normalizeUnoFlags(player: HostPlayer): HostPlayer {
+  if (player.hand.length >= 2) {
+    return {
+      ...player,
+      cardCount: player.hand.length,
+      calledUno: false,
+      unoVulnerable: false,
+    };
+  }
+  return {
+    ...player,
+    cardCount: player.hand.length,
+  };
+}
+
 export function startNewMatch(
   existingPlayers: HostPlayer[],
   roomPin: string,
@@ -225,10 +236,10 @@ export function startNewMatch(
     ...p,
     hand: [],
     cardCount: 0,
-    saidUno: false,
+    calledUno: false,
+    unoVulnerable: false,
   }));
 
-  // Deal starting cards round-robin
   for (let c = 0; c < rules.startingCards; c++) {
     for (let i = 0; i < players.length; i++) {
       const card = drawPile.pop();
@@ -239,7 +250,6 @@ export function startNewMatch(
     }
   }
 
-  // First Card Rule: If Wild Draw Four, return to deck and reshuffle until non-Wild4
   let firstCard = drawPile.pop()!;
   while (firstCard.value === 'wild4') {
     drawPile.unshift(firstCard);
@@ -250,14 +260,13 @@ export function startNewMatch(
   const discardPile: UnoCard[] = [firstCard];
   let currentPlayerIndex = 0;
   let direction: 1 | -1 = 1;
-  let activeColor: CardColor =
+  const activeColor: CardColor =
     firstCard.color === 'wild' ? CARD_COLORS[cryptoRandomInt(4)] : firstCard.color;
   let pendingDrawCount = 0;
   let pendingDrawType: 'draw2' | 'wild4' | null = null;
   let awaitingFirstWildColor = false;
   let lastActionText = `Match started · First card: ${formatCardLabel(firstCard)}`;
 
-  // Apply first-card effects properly to the first player
   if (firstCard.value === 'skip') {
     const skipped = players[0].name;
     currentPlayerIndex = advanceIndex(0, 1, direction, players.length);
@@ -265,7 +274,6 @@ export function startNewMatch(
   } else if (firstCard.value === 'reverse') {
     direction = -1;
     if (players.length === 2) {
-      // In 2-player UNO, Reverse acts like Skip
       currentPlayerIndex = 1;
       lastActionText = `First card Reverse · ${players[0].name} skipped, ${players[1].name} starts`;
     } else {
@@ -281,7 +289,7 @@ export function startNewMatch(
       const res = drawFromPiles(drawPile, discardPile, 2);
       drawPile = res.drawPile;
       players[0].hand.push(...res.drawn);
-      players[0].cardCount = players[0].hand.length;
+      players[0] = normalizeUnoFlags(players[0]);
       currentPlayerIndex = advanceIndex(0, 1, direction, players.length);
       lastActionText = `First card +2 · ${players[0].name} drew 2, ${players[currentPlayerIndex].name} starts`;
     }
@@ -299,7 +307,7 @@ export function startNewMatch(
       roomPin,
       mode,
       rules,
-      players: players.map(({ hand: _hand, ...pub }) => pub),
+      players: players.map(({ hand: _hand, calledUno: _c, unoVulnerable: _v, ...pub }) => pub),
       currentPlayerIndex,
       direction,
       topDiscard: firstCard,
@@ -311,8 +319,6 @@ export function startNewMatch(
       pendingDrawType,
       awaitingFirstWildColor,
       hasDrawnThisTurn: false,
-      unoVulnerablePlayerId: null,
-      catchablePlayerId: null,
       winnerId: null,
       lastActionText,
       lastSoundEvent: 'shuffle',
@@ -327,9 +333,9 @@ export function syncPublicPlayers(match: HostMatchState): HostMatchState {
     ...match,
     publicState: {
       ...match.publicState,
-      players: match.players.map(({ hand: _hand, ...pub }) => ({
+      players: match.players.map(({ hand, calledUno: _c, unoVulnerable: _v, ...pub }) => ({
         ...pub,
-        cardCount: _hand.length,
+        cardCount: hand.length,
       })),
       drawPileCount: match.drawPile.length,
       discardCount: match.discardPile.length,
@@ -403,40 +409,33 @@ export function applyPlayCard(
   );
 
   if (!valid) {
-    return { match, error: 'That card cannot be played right now' };
+    return { match, error: "Doesn't match! Pick another card or draw." };
   }
 
   if (card.color === 'wild' && !chosenColor) {
     return { match, error: 'Please select a color for the Wild card' };
   }
 
-  // Clone mutable structures cleanly
   const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
   const actor = players[publicState.currentPlayerIndex];
   actor.hand.splice(cardIdx, 1);
   actor.cardCount = actor.hand.length;
 
-  // If actor previously left UNO vulnerable and someone else is now playing, promote previous vulnerable to catchable!
-  let nextCatchable = publicState.catchablePlayerId;
-  if (
-    publicState.unoVulnerablePlayerId &&
-    publicState.unoVulnerablePlayerId !== actor.id
-  ) {
-    const prevPlayer = players.find((p) => p.id === publicState.unoVulnerablePlayerId);
-    if (prevPlayer && prevPlayer.hand.length === 1 && !prevPlayer.saidUno) {
-      nextCatchable = prevPlayer.id;
-    }
-  } else if (publicState.unoVulnerablePlayerId === actor.id) {
-    // Actor played again (e.g. won or drew), clear old vulnerable flag
-  }
-
-  // Check if actor just went from 2 -> 1 card
-  let nextVulnerable: string | null = null;
+  // Evaluate UNO call / vulnerable window when going down to 1 card
   if (actor.hand.length === 1) {
-    actor.saidUno = false;
-    nextVulnerable = actor.id;
+    if (actor.calledUno) {
+      actor.unoVulnerable = false;
+    } else {
+      actor.unoVulnerable = true;
+      actor.calledUno = false;
+    }
+  } else if (actor.hand.length >= 2) {
+    actor.calledUno = false;
+    actor.unoVulnerable = false;
   } else {
-    actor.saidUno = false;
+    // 0 cards -> won
+    actor.calledUno = false;
+    actor.unoVulnerable = false;
   }
 
   const discardPile = [...match.discardPile, card];
@@ -445,7 +444,6 @@ export function applyPlayCard(
   const nextActiveColor: CardColor =
     card.color === 'wild' ? chosenColor! : card.color;
 
-  // Win check!
   if (actor.hand.length === 0) {
     const finished: HostMatchState = {
       players,
@@ -459,8 +457,6 @@ export function applyPlayCard(
         pendingDrawCount: 0,
         pendingDrawType: null,
         hasDrawnThisTurn: false,
-        unoVulnerablePlayerId: null,
-        catchablePlayerId: null,
         lastActionText: `${actor.name} played ${formatCardLabel(card)} and WON the match!`,
         lastSoundEvent: 'victory',
         turnNonce: publicState.turnNonce + 1,
@@ -480,7 +476,6 @@ export function applyPlayCard(
     direction = (direction * -1) as 1 | -1;
     sound = 'special';
     if (players.length === 2) {
-      // 2-Player Reverse Rule: acts like Skip, current player goes again
       step = 2;
       actionText = `${actor.name} played ${formatCardLabel(card)} · Extra turn!`;
     } else {
@@ -502,9 +497,7 @@ export function applyPlayCard(
       const res = drawFromPiles(drawPile, discardPile, 2);
       drawPile = res.drawPile;
       players[targetIdx].hand.push(...res.drawn);
-      players[targetIdx].cardCount = players[targetIdx].hand.length;
-      players[targetIdx].saidUno = false;
-      if (nextCatchable === players[targetIdx].id) nextCatchable = null;
+      players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
       step = 2;
       actionText = `${actor.name} hit ${players[targetIdx].name} with +2`;
     }
@@ -522,9 +515,7 @@ export function applyPlayCard(
       const res = drawFromPiles(drawPile, discardPile, 4);
       drawPile = res.drawPile;
       players[targetIdx].hand.push(...res.drawn);
-      players[targetIdx].cardCount = players[targetIdx].hand.length;
-      players[targetIdx].saidUno = false;
-      if (nextCatchable === players[targetIdx].id) nextCatchable = null;
+      players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
       step = 2;
       actionText = `${actor.name} hit ${players[targetIdx].name} with Wild +4 (${nextActiveColor.toUpperCase()})`;
     }
@@ -532,7 +523,6 @@ export function applyPlayCard(
 
   const nextIndex = advanceIndex(publicState.currentPlayerIndex, step, direction, players.length);
 
-  // If the new current player was somehow catchable or vulnerable, keep catchable intact until caught or they play
   const updated: HostMatchState = {
     players,
     drawPile,
@@ -545,8 +535,6 @@ export function applyPlayCard(
       pendingDrawCount,
       pendingDrawType,
       hasDrawnThisTurn: false,
-      unoVulnerablePlayerId: nextVulnerable,
-      catchablePlayerId: nextCatchable,
       lastActionText: actionText,
       lastSoundEvent: sound,
       turnNonce: publicState.turnNonce + 1,
@@ -559,7 +547,7 @@ export function applyPlayCard(
 export function applyDrawCard(
   match: HostMatchState,
   playerId: string
-): { match: HostMatchState; autoPass?: boolean; error?: string } {
+): { match: HostMatchState; error?: string } {
   const { publicState } = match;
   if (publicState.phase !== 'playing' || publicState.awaitingFirstWildColor) {
     return { match, error: 'Cannot draw right now' };
@@ -570,29 +558,15 @@ export function applyDrawCard(
     return { match, error: 'Wait for your turn' };
   }
 
-  // Promote previous vulnerable player to catchable when next player takes a draw action
-  let nextCatchable = publicState.catchablePlayerId;
-  let nextVulnerable = publicState.unoVulnerablePlayerId;
-  if (nextVulnerable && nextVulnerable !== currentPlayer.id) {
-    const prevPlayer = match.players.find((p) => p.id === nextVulnerable);
-    if (prevPlayer && prevPlayer.hand.length === 1 && !prevPlayer.saidUno) {
-      nextCatchable = prevPlayer.id;
-    }
-    nextVulnerable = null;
-  }
-
   const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
-  const actor = players[publicState.currentPlayerIndex];
+  const actorIdx = publicState.currentPlayerIndex;
 
   // Case 1: Drawing pending penalty (+2 / +4 stack)
   if (publicState.pendingDrawCount > 0) {
     const count = publicState.pendingDrawCount;
     const res = drawFromPiles(match.drawPile, match.discardPile, count);
-    actor.hand.push(...res.drawn);
-    actor.cardCount = actor.hand.length;
-    actor.saidUno = false;
-    if (nextCatchable === actor.id) nextCatchable = null;
-    if (nextVulnerable === actor.id) nextVulnerable = null;
+    players[actorIdx].hand.push(...res.drawn);
+    players[actorIdx] = normalizeUnoFlags(players[actorIdx]);
 
     const nextIndex = advanceIndex(
       publicState.currentPlayerIndex,
@@ -611,9 +585,7 @@ export function applyDrawCard(
         pendingDrawCount: 0,
         pendingDrawType: null,
         hasDrawnThisTurn: false,
-        unoVulnerablePlayerId: nextVulnerable,
-        catchablePlayerId: nextCatchable,
-        lastActionText: `${actor.name} drew ${res.drawn.length} penalty cards`,
+        lastActionText: `${players[actorIdx].name} drew ${res.drawn.length} penalty cards`,
         lastSoundEvent: res.reshuffled ? 'shuffle' : 'card',
         turnNonce: publicState.turnNonce + 1,
       },
@@ -621,14 +593,13 @@ export function applyDrawCard(
     return { match: syncPublicPlayers(updated) };
   }
 
-  // Case 2: Standard single draw (Draw Until Playable OFF and already drew 1 card)
+  // Case 2: Voluntary draw anytime on your turn
   if (!publicState.rules.drawUntilPlayable && publicState.hasDrawnThisTurn) {
-    return { match, error: 'Already drew a card this turn' };
+    return { match, error: 'Already drew 1 card — play a card or tap Pass Turn' };
   }
 
   const res = drawFromPiles(match.drawPile, match.discardPile, 1);
   if (res.drawn.length === 0) {
-    // Deck + discard completely exhausted -> pass turn
     const nextIndex = advanceIndex(
       publicState.currentPlayerIndex,
       1,
@@ -643,9 +614,7 @@ export function applyDrawCard(
         ...publicState,
         currentPlayerIndex: nextIndex,
         hasDrawnThisTurn: false,
-        unoVulnerablePlayerId: nextVulnerable,
-        catchablePlayerId: nextCatchable,
-        lastActionText: `Deck empty · ${actor.name} passed`,
+        lastActionText: `Deck empty · ${players[actorIdx].name} passed`,
         lastSoundEvent: 'card',
         turnNonce: publicState.turnNonce + 1,
       },
@@ -653,50 +622,10 @@ export function applyDrawCard(
     return { match: syncPublicPlayers(updated) };
   }
 
-  const drawnCard = res.drawn[0];
-  actor.hand.push(drawnCard);
-  actor.cardCount = actor.hand.length;
-  actor.saidUno = false;
-  if (nextCatchable === actor.id) nextCatchable = null;
-  if (nextVulnerable === actor.id) nextVulnerable = null;
+  players[actorIdx].hand.push(res.drawn[0]);
+  players[actorIdx] = normalizeUnoFlags(players[actorIdx]);
 
-  const drawnIsPlayable = isCardPlayable(
-    drawnCard,
-    publicState.topDiscard,
-    publicState.activeColor,
-    0,
-    null,
-    publicState.rules,
-    false
-  );
-
-  // If Draw Until Playable is OFF and drawn card is NOT playable -> advance turn automatically
-  if (!publicState.rules.drawUntilPlayable && !drawnIsPlayable) {
-    const nextIndex = advanceIndex(
-      publicState.currentPlayerIndex,
-      1,
-      publicState.direction,
-      players.length
-    );
-    const updated: HostMatchState = {
-      players,
-      drawPile: res.drawPile,
-      discardPile: res.discardPile,
-      publicState: {
-        ...publicState,
-        currentPlayerIndex: nextIndex,
-        hasDrawnThisTurn: false,
-        unoVulnerablePlayerId: nextVulnerable,
-        catchablePlayerId: nextCatchable,
-        lastActionText: `${actor.name} drew 1 card and passed`,
-        lastSoundEvent: res.reshuffled ? 'shuffle' : 'card',
-        turnNonce: publicState.turnNonce + 1,
-      },
-    };
-    return { match: syncPublicPlayers(updated), autoPass: true };
-  }
-
-  // Otherwise player keeps turn (can play drawn card, or draw again if Draw Until Playable is ON)
+  // Keep player's turn so they can choose to play a valid card from hand OR tap "Pass Turn"
   const updated: HostMatchState = {
     players,
     drawPile: res.drawPile,
@@ -704,11 +633,7 @@ export function applyDrawCard(
     publicState: {
       ...publicState,
       hasDrawnThisTurn: true,
-      unoVulnerablePlayerId: nextVulnerable,
-      catchablePlayerId: nextCatchable,
-      lastActionText: drawnIsPlayable
-        ? `${actor.name} drew a playable card`
-        : `${actor.name} drew a card`,
+      lastActionText: `${players[actorIdx].name} drew 1 card`,
       lastSoundEvent: res.reshuffled ? 'shuffle' : 'card',
       turnNonce: publicState.turnNonce + 1,
     },
@@ -757,29 +682,37 @@ export function applyCallUno(
   match: HostMatchState,
   playerId: string
 ): { match: HostMatchState; error?: string } {
+  if (match.publicState.phase !== 'playing') return { match };
+
   const players = match.players.map((p) => ({ ...p }));
   const actor = players.find((p) => p.id === playerId);
   if (!actor) return { match };
 
-  if (actor.hand.length !== 1) {
-    return { match, error: 'You can only call UNO! when down to 1 card' };
+  if (actor.hand.length > 2 || actor.hand.length === 0) {
+    return { match, error: 'You need 2 cards to call UNO' };
   }
 
-  actor.saidUno = true;
+  if (actor.hand.length === 2) {
+    if (actor.calledUno) {
+      return { match, error: 'You already called UNO!' };
+    }
+    actor.calledUno = true;
+    actor.unoVulnerable = false;
+  } else if (actor.hand.length === 1) {
+    if (!actor.unoVulnerable) {
+      return { match, error: 'You already called UNO!' };
+    }
+    // Saved themselves before anyone pressed CAUGHT!
+    actor.calledUno = true;
+    actor.unoVulnerable = false;
+  }
+
   const updated: HostMatchState = {
     ...match,
     players,
     publicState: {
       ...match.publicState,
-      unoVulnerablePlayerId:
-        match.publicState.unoVulnerablePlayerId === actor.id
-          ? null
-          : match.publicState.unoVulnerablePlayerId,
-      catchablePlayerId:
-        match.publicState.catchablePlayerId === actor.id
-          ? null
-          : match.publicState.catchablePlayerId,
-      lastActionText: `${actor.name} shouted UNO!`,
+      lastActionText: `${actor.name} called UNO!`,
       lastSoundEvent: 'uno',
       turnNonce: match.publicState.turnNonce + 1,
     },
@@ -789,32 +722,26 @@ export function applyCallUno(
 
 export function applyCatchUno(
   match: HostMatchState,
-  catcherId: string,
-  targetPlayerId: string
+  catcherId: string
 ): { match: HostMatchState; error?: string } {
   const { publicState } = match;
   if (publicState.phase !== 'playing') return { match };
-  if (catcherId === targetPlayerId) return { match, error: 'Cannot catch yourself' };
 
-  const targetIdx = match.players.findIndex((p) => p.id === targetPlayerId);
   const catcher = match.players.find((p) => p.id === catcherId);
-  if (targetIdx === -1 || !catcher) return { match };
+  if (!catcher) return { match };
 
-  const isTargetCatchable =
-    publicState.catchablePlayerId === targetPlayerId &&
-    match.players[targetIdx].hand.length === 1 &&
-    !match.players[targetIdx].saidUno;
+  const targetIdx = match.players.findIndex(
+    (p) => p.id !== catcherId && p.unoVulnerable && p.hand.length === 1 && !p.calledUno
+  );
 
-  if (!isTargetCatchable) {
-    return { match, error: 'Too late — they already called UNO!' };
+  if (targetIdx === -1) {
+    return { match, error: 'No one is vulnerable right now!' };
   }
 
   const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
-  const target = players[targetIdx];
-  const res = drawFromPiles(match.drawPile, match.discardPile, 2);
-  target.hand.push(...res.drawn);
-  target.cardCount = target.hand.length;
-  target.saidUno = false;
+  const res = drawFromPiles(match.drawPile, match.discardPile, 7);
+  players[targetIdx].hand.push(...res.drawn);
+  players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
 
   const updated: HostMatchState = {
     players,
@@ -822,12 +749,7 @@ export function applyCatchUno(
     discardPile: res.discardPile,
     publicState: {
       ...publicState,
-      catchablePlayerId: null,
-      unoVulnerablePlayerId:
-        publicState.unoVulnerablePlayerId === targetPlayerId
-          ? null
-          : publicState.unoVulnerablePlayerId,
-      lastActionText: `${catcher.name} caught ${target.name} forgetting UNO! (+2 penalty)`,
+      lastActionText: `CAUGHT! ${players[targetIdx].name} forgot UNO and drew +7 cards!`,
       lastSoundEvent: 'catch',
       turnNonce: publicState.turnNonce + 1,
     },

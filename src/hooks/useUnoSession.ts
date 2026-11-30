@@ -252,7 +252,8 @@ export function useUnoSession(playerName: string) {
           isHost: false,
           connected: true,
           cardCount: 0,
-          saidUno: false,
+          calledUno: false,
+          unoVulnerable: false,
           hand: [],
         };
         players.push(newPlayer);
@@ -345,7 +346,7 @@ export function useUnoSession(playerName: string) {
       }
 
       if (msg.type === 'catch_uno') {
-        const res = applyCatchUno(match, playerId, msg.targetPlayerId);
+        const res = applyCatchUno(match, playerId);
         if (res.error) {
           ch.send({ type: 'error_toast', message: res.error });
           return;
@@ -512,7 +513,8 @@ export function useUnoSession(playerName: string) {
           isHost: true,
           connected: true,
           cardCount: 0,
-          saidUno: false,
+          calledUno: false,
+          unoVulnerable: false,
           hand: [],
         };
 
@@ -534,7 +536,6 @@ export function useUnoSession(playerName: string) {
                 isHost: true,
                 connected: true,
                 cardCount: 0,
-                saidUno: false,
               },
             ],
             currentPlayerIndex: 0,
@@ -548,8 +549,6 @@ export function useUnoSession(playerName: string) {
             pendingDrawType: null,
             awaitingFirstWildColor: false,
             hasDrawnThisTurn: false,
-            unoVulnerablePlayerId: null,
-            catchablePlayerId: null,
             winnerId: null,
             lastActionText: 'Table created · Waiting for players',
             lastSoundEvent: null,
@@ -1022,7 +1021,7 @@ export function useUnoSession(playerName: string) {
           return;
         }
         if (msg.type === 'catch_uno') {
-          const res = applyCatchUno(match, myPlayerId, msg.targetPlayerId);
+          const res = applyCatchUno(match, myPlayerId);
           if (res.error) {
             showToast(res.error);
             return;
@@ -1123,7 +1122,8 @@ export function useUnoSession(playerName: string) {
       ...p,
       hand: [],
       cardCount: 0,
-      saidUno: false,
+      calledUno: false,
+      unoVulnerable: false,
     }));
     broadcastHostState({
       players,
@@ -1140,8 +1140,6 @@ export function useUnoSession(playerName: string) {
         pendingDrawType: null,
         awaitingFirstWildColor: false,
         hasDrawnThisTurn: false,
-        unoVulnerablePlayerId: null,
-        catchablePlayerId: null,
         winnerId: null,
         lastActionText: 'Returned to lobby',
         lastSoundEvent: null,
@@ -1183,12 +1181,9 @@ export function useUnoSession(playerName: string) {
     sendAction({ type: 'call_uno' });
   }, [sendAction]);
 
-  const catchUno = useCallback(
-    (targetPlayerId: string) => {
-      sendAction({ type: 'catch_uno', targetPlayerId });
-    },
-    [sendAction]
-  );
+  const catchUno = useCallback(() => {
+    sendAction({ type: 'catch_uno' });
+  }, [sendAction]);
 
   const updateNameInLobby = useCallback(
     (name: string) => {

@@ -5,8 +5,7 @@ interface UnoCardViewProps {
   card?: UnoCard;
   faceDown?: boolean;
   size?: 'xs' | 'sm' | 'md' | 'lg';
-  playable?: boolean;
-  dimmed?: boolean;
+  shaking?: boolean;
   onClick?: () => void;
   className?: string;
   activeWildColor?: CardColor;
@@ -14,37 +13,22 @@ interface UnoCardViewProps {
 
 const COLOR_STYLES: Record<
   CardColor | 'wild',
-  { bg: string; border: string; text: string; accent: string }
+  { bg: string }
 > = {
   red: {
     bg: 'bg-gradient-to-br from-red-500 to-red-700',
-    border: 'border-red-300/40',
-    text: 'text-red-600',
-    accent: '#DC2626',
   },
   blue: {
     bg: 'bg-gradient-to-br from-blue-500 to-blue-700',
-    border: 'border-blue-300/40',
-    text: 'text-blue-600',
-    accent: '#2563EB',
   },
   green: {
     bg: 'bg-gradient-to-br from-emerald-500 to-green-700',
-    border: 'border-emerald-300/40',
-    text: 'text-emerald-600',
-    accent: '#16A34A',
   },
   yellow: {
     bg: 'bg-gradient-to-br from-amber-400 to-yellow-500',
-    border: 'border-amber-200/50',
-    text: 'text-amber-600',
-    accent: '#D97706',
   },
   wild: {
     bg: 'bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950',
-    border: 'border-slate-500/40',
-    text: 'text-slate-900',
-    accent: '#0F172A',
   },
 };
 
@@ -171,8 +155,7 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
   card,
   faceDown = false,
   size = 'md',
-  playable = false,
-  dimmed = false,
+  shaking = false,
   onClick,
   className = '',
   activeWildColor,
@@ -219,20 +202,16 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
   const cornerSize =
     size === 'lg' ? 'text-sm' : size === 'xs' ? 'text-[9px]' : 'text-xs';
 
-  const ringCls = playable
-    ? 'ring-[3px] ring-white shadow-[0_0_18px_rgba(255,255,255,0.55)] -translate-y-3 z-10'
-    : dimmed
-      ? 'opacity-45 saturate-75 translate-y-1'
-      : 'shadow-lg';
-
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={!onClick}
       aria-label={`${card.color} ${card.value}`}
-      className={`relative select-none text-left ${sizeCls} ${palette.bg} border-[3px] border-white overflow-hidden flex items-center justify-center transition-all duration-150 ${ringCls} ${
-        onClick ? 'cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300' : 'cursor-default'
+      className={`relative select-none text-left ${sizeCls} ${palette.bg} border-[3px] border-white shadow-lg overflow-hidden flex items-center justify-center transition-transform duration-150 ${
+        shaking ? 'animate-card-shake' : ''
+      } ${
+        onClick ? 'cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70' : 'cursor-default'
       } ${className}`}
     >
       {/* Subtle inner card frame */}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   LogOut,
@@ -34,7 +34,8 @@ interface GameTableProps {
   onDrawCard: () => void;
   onPassTurn: () => void;
   onCallUno: () => void;
-  onCatchUno: (targetPlayerId: string) => void;
+  onCatchUno: () => void;
+  onInvalidTap: (message: string) => void;
   onSendReaction: (emoji: ReactionEmoji) => void;
   onPlayAgain: () => void;
   onReturnToLobby: () => void;
@@ -72,80 +73,56 @@ export const GameTable: React.FC<GameTableProps> = ({
   onPassTurn,
   onCallUno,
   onCatchUno,
+  onInvalidTap,
   onSendReaction,
   onPlayAgain,
   onReturnToLobby,
   onRequestLeave,
 }) => {
   const [pendingWildCard, setPendingWildCard] = useState<UnoCard | null>(null);
+  const [shakingCardId, setShakingCardId] = useState<string | null>(null);
 
   const currentTurnPlayer = gameState.players[gameState.currentPlayerIndex] || null;
   const isMyTurn = Boolean(currentTurnPlayer && currentTurnPlayer.id === myPlayerId);
-  const myPlayer = gameState.players.find((p) => p.id === myPlayerId) || null;
 
   const needFirstWildPick =
     gameState.phase === 'playing' && gameState.awaitingFirstWildColor && isMyTurn;
 
-  // Determine playability of each card in hand
-  const playableIds = useMemo(() => {
-    const set = new Set<string>();
-    if (!isMyTurn || gameState.phase !== 'playing') return set;
-    for (const card of myHand) {
-      if (
-        isCardPlayable(
-          card,
-          gameState.topDiscard,
-          gameState.activeColor,
-          gameState.pendingDrawCount,
-          gameState.pendingDrawType,
-          gameState.rules,
-          gameState.awaitingFirstWildColor
-        )
-      ) {
-        set.add(card.id);
-      }
-    }
-    return set;
-  }, [
-    gameState.activeColor,
-    gameState.awaitingFirstWildColor,
-    gameState.pendingDrawCount,
-    gameState.pendingDrawType,
-    gameState.phase,
-    gameState.rules,
-    gameState.topDiscard,
-    isMyTurn,
-    myHand,
-  ]);
-
-  const hasAnyPlayable = playableIds.size > 0;
-  const shouldHighlightDraw =
-    isMyTurn && gameState.phase === 'playing' && !gameState.awaitingFirstWildColor && !hasAnyPlayable;
-
-  // UNO! callout button visible when I have 1 card and haven't called UNO yet
-  const showUnoButton =
-    gameState.phase === 'playing' &&
-    myPlayer &&
-    myHand.length === 1 &&
-    !myPlayer.saidUno;
-
-  // CATCH! button visible to everyone else when a player forgot to call UNO before next player played/drew
-  const catchablePlayer = gameState.catchablePlayerId
-    ? gameState.players.find((p) => p.id === gameState.catchablePlayerId) || null
-    : null;
-  const showCatchButton =
-    gameState.phase === 'playing' &&
-    catchablePlayer &&
-    catchablePlayer.id !== myPlayerId &&
-    catchablePlayer.cardCount === 1 &&
-    !catchablePlayer.saidUno;
+  const triggerShake = (cardId: string) => {
+    setShakingCardId(cardId);
+    window.setTimeout(() => {
+      setShakingCardId((prev) => (prev === cardId ? null : prev));
+    }, 400);
+  };
 
   const handleCardTap = (card: UnoCard) => {
-    if (!isMyTurn || !playableIds.has(card.id)) return;
+    if (gameState.phase !== 'playing') return;
+    if (!isMyTurn) {
+      onInvalidTap('Wait for your turn');
+      return;
+    }
+
+    const valid = isCardPlayable(
+      card,
+      gameState.topDiscard,
+      gameState.activeColor,
+      gameState.pendingDrawCount,
+      gameState.pendingDrawType,
+      gameState.rules,
+      gameState.awaitingFirstWildColor
+    );
+
+    if (!valid) {
+      triggerShake(card.id);
+      onInvalidTap("Doesn't match! Pick another card or draw.");
+      return;
+    }
+
     if (card.color === 'wild') {
       setPendingWildCard(card);
       return;
     }
+
     onPlayCard(card.id);
   };
 
@@ -165,7 +142,6 @@ export const GameTable: React.FC<GameTableProps> = ({
     ? gameState.players.find((p) => p.id === gameState.winnerId) || null
     : null;
 
-  // Dynamic card overlap so 15+ cards still fan cleanly on mobile without clipping
   const handOverlapClass =
     myHand.length >= 11
       ? '-ml-7 first:ml-0'
@@ -278,9 +254,6 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <span className="font-mono-num font-bold text-slate-300">
                       {p.cardCount} {p.cardCount === 1 ? 'card' : 'cards'}
                     </span>
-                    {p.cardCount === 1 && p.saidUno && (
-                      <span className="font-display font-black text-amber-400">UNO!</span>
-                    )}
                     {isTurn && gameState.pendingDrawCount > 0 && (
                       <span className="font-mono-num font-bold text-red-400">
                         +{gameState.pendingDrawCount}
@@ -326,16 +299,11 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         {/* Draw Pile + Discard Pile */}
         <div className="flex items-center justify-center gap-6 sm:gap-10">
-          {/* Draw Pile */}
+          {/* Draw Pile (Neutral — tap anytime on your turn to draw voluntarily) */}
           <div className="flex flex-col items-center gap-2">
             <div className="relative">
-              {/* Deck depth layer */}
               <div className="absolute top-1.5 left-1.5 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl bg-slate-900 border border-slate-700 pointer-events-none" />
-              <div
-                className={`relative rounded-2xl transition-transform ${
-                  shouldHighlightDraw ? 'ring-4 ring-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.45)] scale-[1.03]' : ''
-                }`}
-              >
+              <div className="relative rounded-2xl">
                 <UnoCardView
                   faceDown
                   size="lg"
@@ -393,10 +361,10 @@ export const GameTable: React.FC<GameTableProps> = ({
         </p>
       </main>
 
-      {/* Bottom Zone: Reaction & Callout Bar + Smart Playable Hand */}
+      {/* Bottom Zone: Reaction & Static UNO!/CAUGHT! Bar + Equal-Appearance Hand */}
       <footer className="shrink-0 bg-slate-950/75 border-t border-slate-800/80 backdrop-blur-md pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {/* Action & Emoji Reaction Bar */}
-        <div className="max-w-5xl mx-auto px-3 pb-2 flex items-center justify-between gap-2">
+        <div className="max-w-5xl mx-auto px-3 pb-2 flex flex-wrap items-center justify-between gap-2">
           {/* Quick 1-Tap Reactions */}
           <div className="flex items-center gap-1">
             {REACTION_LIST.map((emoji) => (
@@ -412,7 +380,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             ))}
           </div>
 
-          {/* Contextual Callout / Pass Buttons */}
+          {/* Always-Visible Static UNO! & CAUGHT! Buttons (ZERO highlights/animations) + Pass Turn */}
           <div className="flex items-center gap-2">
             {isMyTurn && gameState.hasDrawnThisTurn && !gameState.rules.drawUntilPlayable && (
               <button
@@ -424,52 +392,39 @@ export const GameTable: React.FC<GameTableProps> = ({
               </button>
             )}
 
-            {showUnoButton && (
-              <motion.button
-                type="button"
-                animate={{ scale: [1, 1.08, 1] }}
-                transition={{ repeat: Infinity, duration: 0.9 }}
-                onClick={onCallUno}
-                className="min-h-[42px] px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-black text-sm flex items-center gap-1.5 shadow-[0_0_20px_rgba(251,191,36,0.65)] whitespace-nowrap cursor-pointer"
-              >
-                <Megaphone className="w-4 h-4" />
-                <span>UNO!</span>
-              </motion.button>
-            )}
+            <button
+              type="button"
+              onClick={onCallUno}
+              className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <Megaphone className="w-3.5 h-3.5 text-slate-300" />
+              <span>UNO!</span>
+            </button>
 
-            {showCatchButton && catchablePlayer && (
-              <motion.button
-                type="button"
-                animate={{ scale: [1, 1.06, 1] }}
-                transition={{ repeat: Infinity, duration: 0.85 }}
-                onClick={() => onCatchUno(catchablePlayer.id)}
-                className="min-h-[42px] px-3.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-display font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-[0_0_18px_rgba(220,38,38,0.6)] whitespace-nowrap cursor-pointer"
-              >
-                <AlertTriangle className="w-4 h-4" />
-                <span>CATCH {catchablePlayer.name}!</span>
-              </motion.button>
-            )}
+            <button
+              type="button"
+              onClick={onCatchUno}
+              className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-slate-300" />
+              <span>CAUGHT!</span>
+            </button>
           </div>
         </div>
 
-        {/* Scrollable / Fanned Smart Hand */}
-        <div className="w-full overflow-x-auto no-scrollbar px-4 pt-4 pb-1">
+        {/* Scrollable / Fanned Equal-Appearance Hand (No auto-highlighting or dimming) */}
+        <div className="w-full overflow-x-auto no-scrollbar px-4 pt-2 pb-1">
           <div className="flex items-end justify-start sm:justify-center min-w-max mx-auto">
-            {myHand.map((card) => {
-              const playable = playableIds.has(card.id);
-              const dimmed = isMyTurn && !playable;
-              return (
-                <div key={card.id} className={`${handOverlapClass} transition-all duration-150`}>
-                  <UnoCardView
-                    card={card}
-                    size="md"
-                    playable={playable}
-                    dimmed={dimmed}
-                    onClick={playable ? () => handleCardTap(card) : undefined}
-                  />
-                </div>
-              );
-            })}
+            {myHand.map((card) => (
+              <div key={card.id} className={handOverlapClass}>
+                <UnoCardView
+                  card={card}
+                  size="md"
+                  shaking={shakingCardId === card.id}
+                  onClick={() => handleCardTap(card)}
+                />
+              </div>
+            ))}
           </div>
         </div>
       </footer>

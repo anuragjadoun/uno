@@ -10,10 +10,14 @@ import {
   Copy,
   Check,
   User,
+  Download,
+  Smartphone,
+  X,
 } from 'lucide-react';
 import type { ConnectionMode } from '../types/uno';
 import type { ActiveRoomSession } from '../utils/storage';
 import type { SessionStatus } from '../hooks/useUnoSession';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import { UnoCardView } from './UnoCardView';
 
 interface HomeScreenProps {
@@ -54,6 +58,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [pinInput, setPinInput] = useState('');
   const [offerInput, setOfferInput] = useState('');
   const [copiedAnswer, setCopiedAnswer] = useState(false);
+  const [installHelpModal, setInstallHelpModal] = useState<'none' | 'pwa_guide' | 'apk_missing'>('none');
+
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const isBusy = status === 'creating' || status === 'connecting';
 
@@ -68,27 +75,56 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
+  const handleInstallAppClick = async () => {
+    if (isInstallable) {
+      await install();
+      return;
+    }
+    setInstallHelpModal('pwa_guide');
+  };
+
+  const handleApkDownloadClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    try {
+      const res = await fetch('/uno-lan.apk', { method: 'HEAD' });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && !contentType.includes('text/html')) {
+        const a = document.createElement('a');
+        a.href = '/uno-lan.apk';
+        a.download = 'UNO-LAN.apk';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+    } catch {
+      // fall through to modal
+    }
+    setInstallHelpModal('apk_missing');
+  };
+
   return (
     <div className="min-h-[100dvh] table-felt flex flex-col justify-between px-4 py-5 sm:px-8 sm:py-8">
-      {/* Compact Header */}
-      <header className="w-full max-w-5xl mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-red-500 via-amber-400 to-blue-600 p-[2px] shadow-md">
-            <div className="w-full h-full rounded-[10px] bg-slate-950 flex items-center justify-center">
-              <span className="font-display font-black text-xs text-amber-300 tracking-tight">
-                UNO
-              </span>
-            </div>
-          </div>
-          <span className="font-display font-bold text-lg text-white tracking-tight whitespace-nowrap">
-            UNO LAN
+      {/* Compact Header with clean "letsplayuno" typographic wordmark */}
+      <header className="w-full max-w-5xl mx-auto flex items-center justify-between gap-4">
+        <a
+          href="/"
+          className="inline-flex items-baseline font-display text-2xl sm:text-[26px] tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none"
+        >
+          <span className="font-extrabold text-white">letsplay</span>
+          <span className="relative font-black bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 bg-clip-text text-transparent">
+            uno
+            <span
+              aria-hidden="true"
+              className="absolute left-0 right-0 -bottom-0.5 h-[2.5px] rounded-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 opacity-90"
+            />
           </span>
-        </div>
+        </a>
 
         <button
           type="button"
           onClick={onToggleMute}
-          className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-800/80 border border-slate-700/80 text-slate-200 hover:bg-slate-700/80 flex items-center gap-2 text-xs font-medium transition-colors"
+          className="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-800/80 border border-slate-700/80 text-slate-200 hover:bg-slate-700/80 flex items-center gap-2 text-xs font-medium transition-colors shrink-0"
           aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
         >
           {muted ? <VolumeX className="w-4 h-4 text-slate-400" /> : <Volume2 className="w-4 h-4 text-amber-400" />}
@@ -154,6 +190,48 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
             </div>
           )}
+
+          {/* Install App / Download APK Section */}
+          <div className="mt-6 w-full max-w-md bg-slate-900/75 border border-slate-800 rounded-2xl p-4 text-left">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 className="font-display font-bold text-sm text-white">
+                  Install App / Download APK
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Launch letsplayuno full-screen from your home screen
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {!isInstalled ? (
+                <button
+                  type="button"
+                  onClick={handleInstallAppClick}
+                  className="min-h-[44px] px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Smartphone className="w-4 h-4 shrink-0" />
+                  <span>Install App</span>
+                </button>
+              ) : (
+                <div className="min-h-[44px] px-4 rounded-xl bg-slate-800 border border-slate-700 text-emerald-300 font-semibold text-xs flex items-center justify-center gap-2 whitespace-nowrap">
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>App Installed</span>
+                </div>
+              )}
+
+              <a
+                href="/uno-lan.apk"
+                download="UNO-LAN.apk"
+                onClick={handleApkDownloadClick}
+                className="min-h-[44px] px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 shrink-0 text-amber-400" />
+                <span>Download APK</span>
+              </a>
+            </div>
+          </div>
         </section>
 
         {/* Right Interactive Setup Card */}
@@ -327,6 +405,73 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <footer className="w-full max-w-5xl mx-auto text-center py-2">
         <p className="text-xs text-slate-500">Designed &amp; developed by Anurag jadoun</p>
       </footer>
+
+      {/* Install / APK Guidance Modal */}
+      {installHelpModal !== 'none' && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-display font-bold text-lg text-white">
+                {installHelpModal === 'apk_missing'
+                  ? 'Use 1-Tap App Install'
+                  : isIOS
+                    ? 'Install on iPhone / iPad'
+                    : 'Install letsplayuno'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInstallHelpModal('none')}
+                className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 flex items-center justify-center"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {installHelpModal === 'apk_missing' ? (
+              <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
+                <p>
+                  The standalone <span className="font-mono-num text-white">/uno-lan.apk</span> package is not hosted on this server yet.
+                </p>
+                <p>
+                  For full-screen offline play right now, tap <strong>Install App</strong> above to add <strong>letsplayuno</strong> directly to your Android or iOS home screen.
+                </p>
+                {isInstallable && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setInstallHelpModal('none');
+                      await install();
+                    }}
+                    className="w-full min-h-[44px] rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-2"
+                  >
+                    <Smartphone className="w-4 h-4" />
+                    <span>Install App Now</span>
+                  </button>
+                )}
+              </div>
+            ) : isIOS ? (
+              <p className="text-xs text-slate-300 leading-relaxed">
+                1. Tap the <strong>Share</strong> button in Safari&apos;s toolbar.<br />
+                2. Scroll down and tap <strong>Add to Home Screen</strong>.<br />
+                3. Tap <strong>Add</strong> to install <strong>letsplayuno</strong>.
+              </p>
+            ) : (
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Open your browser menu (<strong>⋮</strong> in Chrome or Edge) and tap <strong>Install app</strong> or <strong>Add to Home screen</strong> to install <strong>letsplayuno</strong>.
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setInstallHelpModal('none')}
+              className="mt-4 w-full min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
