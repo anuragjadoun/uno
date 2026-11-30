@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ConnectionMode } from './types/uno';
+import type { AvatarId } from './data/avatars';
 import { useUnoSession } from './hooks/useUnoSession';
 import { soundEngine } from './utils/soundEngine';
 import {
   clearActiveRoom,
   getActiveRoom,
+  getSavedAvatarId,
   getSavedPlayerName,
+  saveAvatarId,
   savePlayerName,
   type ActiveRoomSession,
 } from './utils/storage';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { GameTable } from './components/GameTable';
+import { LaunchSplash } from './components/LaunchSplash';
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
   const [playerName, setPlayerName] = useState<string>(() => getSavedPlayerName() || 'Player');
+  const [avatarId, setAvatarId] = useState<AvatarId>(() => getSavedAvatarId());
   const [mode, setMode] = useState<ConnectionMode>('lan');
   const [muted, setMuted] = useState<boolean>(() => soundEngine.isMuted());
   const [savedRoom, setSavedRoom] = useState<ActiveRoomSession | null>(() => getActiveRoom());
@@ -27,7 +33,7 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [localToast]);
 
-  const session = useUnoSession(playerName);
+  const session = useUnoSession(playerName, avatarId);
   const {
     role,
     status,
@@ -50,6 +56,7 @@ export default function App() {
     startGame,
     returnToLobby,
     updateNameInLobby,
+    updateAvatarInLobby,
     playCard,
     chooseFirstWildColor,
     drawCard,
@@ -59,7 +66,7 @@ export default function App() {
     sendReaction,
   } = session;
 
-  // Handle ?room=XXXX QR code auto-join on initial load
+  // Handle ?room=XXXX auto-join on initial load
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const roomPin = params.get('room');
@@ -101,6 +108,17 @@ export default function App() {
     [gameState, updateNameInLobby]
   );
 
+  const handleAvatarChange = useCallback(
+    (nextAvatar: AvatarId) => {
+      setAvatarId(nextAvatar);
+      saveAvatarId(nextAvatar);
+      if (gameState && gameState.phase === 'lobby') {
+        updateAvatarInLobby(nextAvatar);
+      }
+    },
+    [gameState, updateAvatarInLobby]
+  );
+
   const handleToggleMute = useCallback(() => {
     const next = !muted;
     soundEngine.setMuted(next);
@@ -129,10 +147,14 @@ export default function App() {
 
   return (
     <>
+      {showSplash && <LaunchSplash onComplete={() => setShowSplash(false)} />}
+
       {!gameState ? (
         <HomeScreen
           playerName={playerName}
           onChangeName={handleNameChange}
+          avatarId={avatarId}
+          onChangeAvatar={handleAvatarChange}
           mode={mode}
           onChangeMode={setMode}
           status={status}
@@ -207,7 +229,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Leave Active Match Confirmation Modal (Replaces window.confirm & handles back-button) */}
+      {/* Leave Active Match Confirmation Modal */}
       {confirmLeaveOpen && (
         <div className="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl text-center">

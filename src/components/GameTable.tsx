@@ -19,6 +19,7 @@ import type {
 } from '../types/uno';
 import { isCardPlayable } from '../utils/unoEngine';
 import { UnoCardView } from './UnoCardView';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface GameTableProps {
   gameState: PublicGameState;
@@ -233,11 +234,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </AnimatePresence>
                 </div>
 
-                <div
-                  style={{ backgroundColor: p.avatarColor }}
-                  className="w-8 h-8 rounded-xl text-white font-display font-bold text-sm flex items-center justify-center shrink-0 relative"
-                >
-                  {p.name.trim()[0]?.toUpperCase() || 'P'}
+                <div className="relative shrink-0">
+                  <PlayerAvatar
+                    avatarId={p.avatarId}
+                    size="sm"
+                    className={isTurn ? 'ring-2 ring-amber-400' : 'ring-1 ring-white/15'}
+                  />
                   {!p.connected && (
                     <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-950 border border-slate-700 flex items-center justify-center">
                       <WifiOff className="w-2.5 h-2.5 text-amber-400" />
@@ -355,10 +357,32 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
         </div>
 
-        {/* Last Action Log */}
-        <p className="mt-3 sm:mt-4 text-xs text-slate-300 text-center max-w-md truncate px-2">
-          {gameState.lastActionText}
-        </p>
+        {/* UNO / Catch Notification Banner with Player Avatar OR Standard Last Action */}
+        {(() => {
+          const noticePlayer = gameState.lastNoticePlayerId
+            ? gameState.players.find((pl) => pl.id === gameState.lastNoticePlayerId) || null
+            : null;
+          if (noticePlayer && gameState.lastNoticeKind) {
+            const isCatch = gameState.lastNoticeKind === 'catch';
+            return (
+              <div
+                className={`mt-3 sm:mt-4 px-3 py-1.5 rounded-2xl border flex items-center gap-2 text-xs font-semibold max-w-md ${
+                  isCatch
+                    ? 'bg-red-950/75 border-red-500/50 text-red-200'
+                    : 'bg-amber-950/65 border-amber-400/50 text-amber-200'
+                }`}
+              >
+                <PlayerAvatar avatarId={noticePlayer.avatarId} size="xs" />
+                <span className="truncate">{gameState.lastActionText}</span>
+              </div>
+            );
+          }
+          return (
+            <p className="mt-3 sm:mt-4 text-xs text-slate-300 text-center max-w-md truncate px-2">
+              {gameState.lastActionText}
+            </p>
+          );
+        })()}
       </main>
 
       {/* Bottom Zone: Reaction & Static UNO!/CAUGHT! Bar + Equal-Appearance Hand */}
@@ -489,12 +513,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 .map((p) => (
                   <div key={p.id} className="px-4 py-2.5 flex items-center justify-between text-sm">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        style={{ backgroundColor: p.avatarColor }}
-                        className="w-6 h-6 rounded-lg text-white font-display font-bold text-xs flex items-center justify-center shrink-0"
-                      >
-                        {p.name[0]?.toUpperCase()}
-                      </span>
+                      <PlayerAvatar avatarId={p.avatarId} size="xs" />
                       <span className="font-semibold text-white truncate">{p.name}</span>
                     </div>
                     <span className="font-mono-num text-xs text-slate-300 shrink-0">

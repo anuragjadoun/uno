@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { HouseRules, PublicGameState } from '../types/uno';
 import type { OfflinePendingSlot } from '../hooks/useUnoSession';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface LobbyScreenProps {
   gameState: PublicGameState;
@@ -258,12 +259,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        style={{ backgroundColor: p.avatarColor }}
-                        className="w-10 h-10 rounded-2xl text-white font-display font-bold text-base flex items-center justify-center shrink-0 shadow"
-                      >
-                        {p.name.trim()[0]?.toUpperCase() || 'P'}
-                      </div>
+                      <PlayerAvatar avatarId={p.avatarId} size="md" className="ring-1 ring-white/20" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span className="font-semibold text-sm text-white truncate">

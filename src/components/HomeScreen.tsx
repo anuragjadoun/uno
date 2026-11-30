@@ -9,19 +9,25 @@ import {
   RotateCcw,
   Copy,
   Check,
-  User,
   Smartphone,
   X,
+  Shuffle,
+  Pencil,
 } from 'lucide-react';
 import type { ConnectionMode } from '../types/uno';
 import type { ActiveRoomSession } from '../utils/storage';
 import type { SessionStatus } from '../hooks/useUnoSession';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { AVATAR_CATALOG, type AvatarId } from '../data/avatars';
+import { cryptoRandomInt } from '../utils/unoEngine';
 import { UnoCardView } from './UnoCardView';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface HomeScreenProps {
   playerName: string;
   onChangeName: (name: string) => void;
+  avatarId: AvatarId;
+  onChangeAvatar: (avatarId: AvatarId) => void;
   mode: ConnectionMode;
   onChangeMode: (mode: ConnectionMode) => void;
   status: SessionStatus;
@@ -40,6 +46,8 @@ interface HomeScreenProps {
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   playerName,
   onChangeName,
+  avatarId,
+  onChangeAvatar,
   mode,
   onChangeMode,
   status,
@@ -58,6 +66,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [tablePassInput, setTablePassInput] = useState('');
   const [copiedReply, setCopiedReply] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
@@ -80,6 +89,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       return;
     }
     setShowInstallGuide(true);
+  };
+
+  const handleRandomAvatar = () => {
+    const others = AVATAR_CATALOG.filter((a) => a.id !== avatarId);
+    const picked = others[cryptoRandomInt(others.length)] || AVATAR_CATALOG[0];
+    onChangeAvatar(picked.id);
   };
 
   return (
@@ -196,18 +211,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* Right Interactive Setup Card */}
         <section className="lg:col-span-7 w-full max-w-lg mx-auto lg:max-w-none bg-slate-900/90 border border-slate-700/70 rounded-3xl p-5 sm:p-7 shadow-2xl">
-          {/* Editable Display Name */}
+          {/* Editable Display Name + Unique SVG Avatar Picker */}
           <div>
-            <label
-              htmlFor="home-player-name"
-              className="block text-xs font-semibold text-slate-300 mb-2"
-            >
-              Your Display Name
-            </label>
+            <div className="flex items-center justify-between mb-2">
+              <label
+                htmlFor="home-player-name"
+                className="block text-xs font-semibold text-slate-300"
+              >
+                Your Display Name
+              </label>
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen((prev) => !prev)}
+                className="text-xs font-medium text-amber-300 hover:text-amber-200 transition-colors"
+              >
+                {avatarPickerOpen ? 'Done' : 'Change Avatar'}
+              </button>
+            </div>
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-red-600 text-white font-display font-bold text-lg flex items-center justify-center shrink-0 shadow-inner">
-                {playerName.trim() ? playerName.trim()[0].toUpperCase() : <User className="w-5 h-5" />}
-              </div>
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen((prev) => !prev)}
+                aria-label="Choose your avatar"
+                className="w-12 h-12 rounded-full ring-2 ring-yellow-400/70 relative cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-amber-300 transition-transform active:scale-95"
+              >
+                <PlayerAvatar avatarId={avatarId} size="lg" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-slate-950 border border-yellow-400/80 text-yellow-300 flex items-center justify-center shadow">
+                  <Pencil className="w-2.5 h-2.5" />
+                </span>
+              </button>
               <input
                 id="home-player-name"
                 type="text"
@@ -215,9 +247,50 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 value={playerName}
                 onChange={(e) => onChangeName(e.target.value)}
                 placeholder="Enter your name"
-                className="w-full min-h-[46px] px-4 rounded-2xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className="w-full min-h-[48px] px-4 rounded-2xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>
+
+            {/* Compact Inline 16-Avatar Picker Grid */}
+            {avatarPickerOpen && (
+              <div className="mt-3 p-3.5 rounded-2xl bg-slate-800/85 border border-slate-700/80">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <span className="text-xs font-semibold text-slate-300">
+                    Pick your mascot
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRandomAvatar}
+                    className="min-h-[32px] px-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Shuffle className="w-3.5 h-3.5" />
+                    <span>Randomize</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-8 gap-2">
+                  {AVATAR_CATALOG.map((av) => {
+                    const selected = av.id === avatarId;
+                    return (
+                      <button
+                        key={av.id}
+                        type="button"
+                        onClick={() => onChangeAvatar(av.id)}
+                        title={av.label}
+                        aria-label={`Select ${av.label} avatar`}
+                        aria-pressed={selected}
+                        className={`aspect-square rounded-full flex items-center justify-center p-0.5 transition-transform active:scale-90 cursor-pointer ${
+                          selected
+                            ? 'ring-2 ring-yellow-400 scale-105'
+                            : 'opacity-80 hover:opacity-100'
+                        }`}
+                      >
+                        <PlayerAvatar avatarId={av.id} size="sm" className="w-full h-full" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Connection Mode Selector (Strict equal-width 2-column grid, mobile-safe) */}

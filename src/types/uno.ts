@@ -1,3 +1,5 @@
+import type { AvatarId } from '../data/avatars';
+
 export type CardColor = 'red' | 'yellow' | 'green' | 'blue';
 export type WildColor = CardColor | 'wild';
 
@@ -38,6 +40,7 @@ export interface PublicPlayer {
   id: string;
   sessionId: string;
   name: string;
+  avatarId: AvatarId;
   avatarColor: string;
   isHost: boolean;
   connected: boolean;
@@ -76,6 +79,8 @@ export interface PublicGameState {
   hasDrawnThisTurn: boolean;
   winnerId: string | null;
   lastActionText: string;
+  lastNoticePlayerId?: string | null;
+  lastNoticeKind?: 'uno' | 'catch' | null;
   lastSoundEvent: SoundEvent | null;
   turnNonce: number;
   deckCount: number;
@@ -101,10 +106,15 @@ export type ClientToHostMessage =
       type: 'hello';
       sessionId: string;
       name: string;
+      avatarId: AvatarId;
     }
   | {
       type: 'update_name';
       name: string;
+    }
+  | {
+      type: 'update_avatar';
+      avatarId: AvatarId;
     }
   | {
       type: 'play_card';

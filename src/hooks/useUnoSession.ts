@@ -12,6 +12,7 @@ import type {
   ReactionEmoji,
   UnoCard,
 } from '../types/uno';
+import { pickUniqueAvatarId, type AvatarId } from '../data/avatars';
 import {
   AVATAR_PALETTE,
   applyCallUno,
@@ -72,10 +73,12 @@ export type SessionStatus =
   | 'reconnecting'
   | 'error';
 
-export function useUnoSession(playerName: string) {
+export function useUnoSession(playerName: string, avatarId: AvatarId) {
   const sessionIdRef = useRef<string>(getOrCreateSessionId());
   const playerNameRef = useRef<string>(playerName);
   playerNameRef.current = playerName;
+  const avatarIdRef = useRef<AvatarId>(avatarId);
+  avatarIdRef.current = avatarId;
 
   const [role, setRole] = useState<'none' | 'host' | 'guest'>('none');
   const [status, setStatus] = useState<SessionStatus>('idle');
@@ -244,10 +247,16 @@ export function useUnoSession(playerName: string) {
           return;
         }
 
+        const uniqueAvatar = pickUniqueAvatarId(
+          msg.avatarId,
+          players.map((p) => p.avatarId)
+        );
+
         const newPlayer: HostPlayer = {
           id: generateId('pl'),
           sessionId: msg.sessionId,
           name: cleanName,
+          avatarId: uniqueAvatar,
           avatarColor: AVATAR_PALETTE[players.length % AVATAR_PALETTE.length],
           isHost: false,
           connected: true,
@@ -280,6 +289,19 @@ export function useUnoSession(playerName: string) {
         const cleanName = (msg.name || 'Player').trim().slice(0, 18) || 'Player';
         const players = match.players.map((p) =>
           p.id === playerId ? { ...p, name: cleanName } : p
+        );
+        broadcastHostState({ ...match, players });
+        return;
+      }
+
+      if (msg.type === 'update_avatar') {
+        if (match.publicState.phase !== 'lobby') return;
+        const otherAvatars = match.players
+          .filter((p) => p.id !== playerId)
+          .map((p) => p.avatarId);
+        const uniqueAvatar = pickUniqueAvatarId(msg.avatarId, otherAvatars);
+        const players = match.players.map((p) =>
+          p.id === playerId ? { ...p, avatarId: uniqueAvatar } : p
         );
         broadcastHostState({ ...match, players });
         return;
@@ -505,10 +527,12 @@ export function useUnoSession(playerName: string) {
       const pin = initialMatch?.publicState.roomPin || restorePin || generateRoomPin();
 
       if (!initialMatch) {
+        const hostAvatar = pickUniqueAvatarId(avatarIdRef.current, []);
         const hostPlayer: HostPlayer = {
           id: generateId('pl'),
           sessionId: sessionIdRef.current,
           name: cleanName,
+          avatarId: hostAvatar,
           avatarColor: AVATAR_PALETTE[0],
           isHost: true,
           connected: true,
@@ -532,6 +556,7 @@ export function useUnoSession(playerName: string) {
                 id: hostPlayer.id,
                 sessionId: hostPlayer.sessionId,
                 name: hostPlayer.name,
+                avatarId: hostPlayer.avatarId,
                 avatarColor: hostPlayer.avatarColor,
                 isHost: true,
                 connected: true,
@@ -743,6 +768,7 @@ export function useUnoSession(playerName: string) {
               type: 'hello',
               sessionId: sessionIdRef.current,
               name: playerNameRef.current || 'Player',
+              avatarId: avatarIdRef.current,
             } satisfies ClientToHostMessage);
           });
 
@@ -899,6 +925,7 @@ export function useUnoSession(playerName: string) {
                 type: 'hello',
                 sessionId: sessionIdRef.current,
                 name: playerNameRef.current || 'Player',
+                avatarId: avatarIdRef.current,
               } satisfies ClientToHostMessage)
             );
           };
@@ -962,6 +989,18 @@ export function useUnoSession(playerName: string) {
           const cleanName = (msg.name || 'Host').trim().slice(0, 18) || 'Host';
           const players = match.players.map((p) =>
             p.id === myPlayerId ? { ...p, name: cleanName } : p
+          );
+          broadcastHostState({ ...match, players });
+          return;
+        }
+        if (msg.type === 'update_avatar') {
+          if (match.publicState.phase !== 'lobby') return;
+          const otherAvatars = match.players
+            .filter((p) => p.id !== myPlayerId)
+            .map((p) => p.avatarId);
+          const uniqueAvatar = pickUniqueAvatarId(msg.avatarId, otherAvatars);
+          const players = match.players.map((p) =>
+            p.id === myPlayerId ? { ...p, avatarId: uniqueAvatar } : p
           );
           broadcastHostState({ ...match, players });
           return;
@@ -1192,6 +1231,13 @@ export function useUnoSession(playerName: string) {
     [sendAction]
   );
 
+  const updateAvatarInLobby = useCallback(
+    (nextAvatarId: AvatarId) => {
+      sendAction({ type: 'update_avatar', avatarId: nextAvatarId });
+    },
+    [sendAction]
+  );
+
   // Clean up on unmount
   useEffect(() => {
     return () => {
@@ -1223,6 +1269,7 @@ export function useUnoSession(playerName: string) {
     startGame,
     returnToLobby,
     updateNameInLobby,
+    updateAvatarInLobby,
     playCard,
     chooseFirstWildColor,
     drawCard,

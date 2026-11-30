@@ -1,9 +1,11 @@
 import type { ConnectionMode } from '../types/uno';
-import { generateId } from './unoEngine';
+import { AVATAR_IDS, isValidAvatarId, type AvatarId } from '../data/avatars';
+import { cryptoRandomInt, generateId } from './unoEngine';
 
 const KEYS = {
   SESSION_ID: 'uno_lan_session_id',
   PLAYER_NAME: 'uno_lan_player_name',
+  AVATAR_ID: 'uno_lan_avatar_id',
   ACTIVE_ROOM: 'uno_lan_active_room',
   HOST_SNAPSHOT: 'uno_lan_host_snapshot',
 };
@@ -38,6 +40,26 @@ export function getSavedPlayerName(): string {
 export function savePlayerName(name: string): void {
   try {
     localStorage.setItem(KEYS.PLAYER_NAME, name);
+  } catch {
+    // ignore
+  }
+}
+
+export function getSavedAvatarId(): AvatarId {
+  try {
+    const saved = localStorage.getItem(KEYS.AVATAR_ID);
+    if (isValidAvatarId(saved)) return saved;
+    const picked = AVATAR_IDS[cryptoRandomInt(AVATAR_IDS.length)];
+    localStorage.setItem(KEYS.AVATAR_ID, picked);
+    return picked;
+  } catch {
+    return AVATAR_IDS[0];
+  }
+}
+
+export function saveAvatarId(avatarId: AvatarId): void {
+  try {
+    localStorage.setItem(KEYS.AVATAR_ID, avatarId);
   } catch {
     // ignore
   }
