@@ -540,6 +540,9 @@ export function applyPlayCard(
 
     // 2+ active players still remain -> celebrate & advance to next active player
     const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+    if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+      players[nextIndex].calledUno = false;
+    }
     const updated: HostMatchState = {
       players,
       drawPile,
@@ -652,6 +655,9 @@ export function applyPlayCard(
   }
 
   const nextIndex = advanceActiveIndex(players, currentIdx, step, direction);
+  if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+    players[nextIndex].calledUno = false;
+  }
 
   const updated: HostMatchState = {
     players,
@@ -788,6 +794,9 @@ export function applyPlayMultipleCards(
     }
 
     const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+    if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+      players[nextIndex].calledUno = false;
+    }
     const updated: HostMatchState = {
       players,
       drawPile,
@@ -820,6 +829,9 @@ export function applyPlayMultipleCards(
   }
 
   const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+  if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+    players[nextIndex].calledUno = false;
+  }
   const updated: HostMatchState = {
     players,
     drawPile,
@@ -864,6 +876,9 @@ export function applyDrawCard(
     players[currentIdx] = normalizeUnoFlags(players[currentIdx]);
 
     const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+    if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+      players[nextIndex].calledUno = false;
+    }
 
     const updated: HostMatchState = {
       players,
@@ -892,7 +907,13 @@ export function applyDrawCard(
 
   const res = drawFromPiles(match.drawPile, match.discardPile, 1);
   if (res.drawn.length === 0) {
+    if (players[currentIdx].hand.length >= 2) {
+      players[currentIdx].calledUno = false;
+    }
     const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+    if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+      players[nextIndex].calledUno = false;
+    }
     const updated: HostMatchState = {
       players,
       drawPile: res.drawPile,
@@ -948,10 +969,19 @@ export function applyPassTurn(
     return { match, error: 'Draw 1 card first before passing' };
   }
 
-  const nextIndex = advanceActiveIndex(match.players, currentIdx, 1, publicState.direction);
+  const players = match.players.map((p) => ({ ...p }));
+  if (players[currentIdx].hand.length >= 2) {
+    players[currentIdx].calledUno = false;
+  }
+
+  const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+  if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+    players[nextIndex].calledUno = false;
+  }
 
   const updated: HostMatchState = {
     ...match,
+    players,
     publicState: {
       ...publicState,
       currentPlayerIndex: nextIndex,
@@ -973,8 +1003,14 @@ export function applyCallUno(
   if (match.publicState.phase !== 'playing') return { match };
 
   const players = match.players.map((p) => ({ ...p }));
-  const actor = players.find((p) => p.id === playerId && !p.isFinished);
-  if (!actor) return { match };
+  const actor = players[match.publicState.currentPlayerIndex];
+  if (!actor || actor.id !== playerId || actor.isFinished) {
+    return { match, error: 'You can only call UNO on your own turn' };
+  }
+
+  if (match.publicState.awaitingFirstWildColor) {
+    return { match, error: 'Choose the starting color first' };
+  }
 
   if (actor.hand.length !== 2) {
     return { match, error: 'You need exactly 2 cards to call UNO' };

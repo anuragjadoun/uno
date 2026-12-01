@@ -208,6 +208,8 @@ export const GameTable: React.FC<GameTableProps> = ({
 
   const canCallUno =
     gameState.phase === 'playing' &&
+    isMyTurn &&
+    !gameState.awaitingFirstWildColor &&
     !myPlayer?.isFinished &&
     myHand.length === 2 &&
     !myPlayer?.calledUno;
