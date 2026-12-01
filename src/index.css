@@ -12,8 +12,8 @@
   #root {
     height: 100%;
     font-family: var(--font-sans);
-    background-color: #0F172A;
-    color: #F8FAFC;
+    background-color: #09090B;
+    color: #F4F4F5;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -28,11 +28,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Tactile dark felt surface */
+/* Tactile Midnight Obsidian & Velvet Felt surface */
 .table-felt {
-  background-color: #0F172A;
+  background-color: #09090B;
   background-image:
-    radial-gradient(circle at 50% 42%, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.98) 65%, #090E1A 100%);
+    radial-gradient(circle at top, #18181B 0%, #09090B 70%);
 }
 
 /* Hide scrollbars cleanly on mobile card hand & player strip while preserving touch scrolling */

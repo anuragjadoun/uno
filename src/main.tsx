@@ -33,4 +33,34 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   });
 }
 
+// Generate 512x512 raster PNG data-URL fallback from /app-icon.svg for home-screen install targets
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, 512, 512);
+      const pngDataUrl = canvas.toDataURL('image/png');
+      const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+      if (appleLink) {
+        appleLink.href = pngDataUrl;
+      }
+      const rasterIcon = document.createElement('link');
+      rasterIcon.rel = 'icon';
+      rasterIcon.type = 'image/png';
+      rasterIcon.sizes = '512x512';
+      rasterIcon.href = pngDataUrl;
+      document.head.appendChild(rasterIcon);
+    } catch {
+      // keep SVG icon links if canvas export is unavailable
+    }
+  };
+  img.src = '/app-icon.svg';
+}
+
 createRoot(document.getElementById('root')!).render(<App />);

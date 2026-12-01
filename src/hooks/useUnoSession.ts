@@ -39,6 +39,14 @@ import {
   saveHostSnapshot,
 } from '../utils/storage';
 import { soundEngine } from '../utils/soundEngine';
+import {
+  createOnlineHostRoom,
+  generateOnlineRoomCode,
+  joinOnlineGuestRoom,
+  type OnlineGuestHandle,
+  type OnlineHostHandle,
+  type OnlineSyncedState,
+} from '../onlineTransport';
 
 const DEFAULT_RULES: HouseRules = {
   stackDrawCards: true,
@@ -111,6 +119,15 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
   const intentionallyLeavingRef = useRef<boolean>(false);
   const lastPlayedNonceRef = useRef<number>(0);
 
+  // Isolated Online transport refs
+  const onlineHostRef = useRef<OnlineHostHandle | null>(null);
+  const onlineGuestRef = useRef<OnlineGuestHandle | null>(null);
+  const onlineErrorNonceRef = useRef<number>(0);
+  const onlineKickedSessionsRef = useRef<Record<string, string>>({});
+  const onlineLatestReactionRef = useRef<ActiveReaction | null>(null);
+  const onlineSeenReactionIdRef = useRef<string | null>(null);
+  const onlineSeenErrorNonceRef = useRef<number>(0);
+
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
   }, []);
@@ -129,48 +146,85 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     }, 2400);
   }, []);
 
+  const buildOnlinePayload = useCallback(
+    (
+      synced: HostMatchState,
+      errorNotice?: { sessionId: string; message: string; nonce: number } | null
+    ): OnlineSyncedState => {
+      const hands: Record<string, UnoCard[]> = {};
+      const playerIdBySession: Record<string, string> = {};
+      for (const p of synced.players) {
+        hands[p.id] = p.hand;
+        playerIdBySession[p.sessionId] = p.id;
+      }
+      return {
+        publicState: synced.publicState,
+        hands,
+        playerIdBySession,
+        lastReaction: onlineLatestReactionRef.current,
+        errorNotice: errorNotice ?? null,
+        kickedSessions: onlineKickedSessionsRef.current,
+        updatedAt: Date.now(),
+      };
+    },
+    []
+  );
+
   // Broadcast authoritative state from Host to Host UI + all connected peers (personalized hand!)
-  const broadcastHostState = useCallback((nextMatch: HostMatchState) => {
-    const synced = syncPublicPlayers(nextMatch);
-    hostMatchRef.current = synced;
+  const broadcastHostState = useCallback(
+    (
+      nextMatch: HostMatchState,
+      onlineErrorNotice?: { sessionId: string; message: string; nonce: number } | null
+    ) => {
+      const synced = syncPublicPlayers(nextMatch);
+      hostMatchRef.current = synced;
 
-    // Persist snapshot for host accidental refresh protection
-    if (synced.publicState.phase === 'playing') {
-      saveHostSnapshot(JSON.stringify(synced));
-    } else {
-      clearHostSnapshot();
-    }
+      // Persist snapshot for host accidental refresh protection
+      if (synced.publicState.phase === 'playing') {
+        saveHostSnapshot(JSON.stringify(synced));
+      } else {
+        clearHostSnapshot();
+      }
 
-    const hostPlayer = synced.players.find((p) => p.isHost);
-    if (hostPlayer) {
-      setMyPlayerId(hostPlayer.id);
-      setMyHand(hostPlayer.hand);
-    }
-    setGameState(synced.publicState);
+      const hostPlayer = synced.players.find((p) => p.isHost);
+      if (hostPlayer) {
+        setMyPlayerId(hostPlayer.id);
+        setMyHand(hostPlayer.hand);
+      }
+      setGameState(synced.publicState);
 
-    if (
-      synced.publicState.lastSoundEvent &&
-      synced.publicState.turnNonce !== lastPlayedNonceRef.current
-    ) {
-      lastPlayedNonceRef.current = synced.publicState.turnNonce;
-      soundEngine.playEvent(synced.publicState.lastSoundEvent);
-    }
+      if (
+        synced.publicState.lastSoundEvent &&
+        synced.publicState.turnNonce !== lastPlayedNonceRef.current
+      ) {
+        lastPlayedNonceRef.current = synced.publicState.turnNonce;
+        soundEngine.playEvent(synced.publicState.lastSoundEvent);
+      }
 
-    // Send personalized state to each connected peer
-    for (const ch of channelsRef.current.values()) {
-      if (!ch.playerId) continue;
-      const peerPlayer = synced.players.find((p) => p.id === ch.playerId);
-      if (!peerPlayer) continue;
-      ch.send({
-        type: 'state_sync',
-        payload: {
-          state: synced.publicState,
-          myPlayerId: peerPlayer.id,
-          myHand: peerPlayer.hand,
-        },
-      });
-    }
-  }, []);
+      // Send personalized state to each connected WebRTC peer
+      for (const ch of channelsRef.current.values()) {
+        if (!ch.playerId) continue;
+        const peerPlayer = synced.players.find((p) => p.id === ch.playerId);
+        if (!peerPlayer) continue;
+        ch.send({
+          type: 'state_sync',
+          payload: {
+            state: synced.publicState,
+            myPlayerId: peerPlayer.id,
+            myHand: peerPlayer.hand,
+          },
+        });
+      }
+
+      // Publish compact state to Online transport if hosting an Online room
+      if (onlineHostRef.current) {
+        onlineHostRef.current
+          .publishState(buildOnlinePayload(synced, onlineErrorNotice))
+          .catch(() => {});
+      }
+    },
+    [buildOnlinePayload]
+  );
 
   const broadcastReaction = useCallback(
     (reaction: ActiveReaction) => {
@@ -178,8 +232,14 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       for (const ch of channelsRef.current.values()) {
         ch.send({ type: 'reaction_broadcast', reaction });
       }
+      if (onlineHostRef.current && hostMatchRef.current) {
+        onlineLatestReactionRef.current = reaction;
+        onlineHostRef.current
+          .publishState(buildOnlinePayload(hostMatchRef.current))
+          .catch(() => {});
+      }
     },
-    [pushReaction]
+    [buildOnlinePayload, pushReaction]
   );
 
   // Process messages coming into Host from any guest DataChannel
@@ -392,6 +452,201 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     [broadcastHostState, broadcastReaction]
   );
 
+  // Process action events pushed to Online room by joined players
+  const handleOnlineAction = useCallback(
+    (senderSessionId: string, msg: ClientToHostMessage) => {
+      const match = hostMatchRef.current;
+      if (!match) return;
+
+      const sendOnlineError = (message: string) => {
+        onlineErrorNonceRef.current += 1;
+        broadcastHostState(match, {
+          sessionId: senderSessionId,
+          message,
+          nonce: onlineErrorNonceRef.current,
+        });
+      };
+
+      if (msg.type === 'hello') {
+        const cleanName = (msg.name || 'Player').trim().slice(0, 18) || 'Player';
+        const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
+
+        let existingIdx = players.findIndex((p) => p.sessionId === senderSessionId);
+        if (existingIdx === -1) {
+          existingIdx = players.findIndex(
+            (p) => !p.connected && p.name.toLowerCase() === cleanName.toLowerCase()
+          );
+        }
+
+        if (existingIdx !== -1) {
+          const existing = players[existingIdx];
+          existing.connected = true;
+          existing.sessionId = senderSessionId;
+          if (match.publicState.phase === 'lobby') {
+            existing.name = cleanName;
+          }
+          delete onlineKickedSessionsRef.current[senderSessionId];
+          broadcastHostState({
+            ...match,
+            players,
+            publicState: {
+              ...match.publicState,
+              lastActionText: `${existing.name} reconnected`,
+            },
+          });
+          return;
+        }
+
+        if (match.publicState.phase !== 'lobby') {
+          onlineKickedSessionsRef.current[senderSessionId] =
+            'This match has already started. Wait for the next round.';
+          broadcastHostState(match);
+          return;
+        }
+
+        const uniqueAvatar = pickUniqueAvatarId(
+          msg.avatarId,
+          players.map((p) => p.avatarId)
+        );
+        const newPlayer: HostPlayer = {
+          id: generateId('pl'),
+          sessionId: senderSessionId,
+          name: cleanName,
+          avatarId: uniqueAvatar,
+          avatarColor: AVATAR_PALETTE[players.length % AVATAR_PALETTE.length],
+          isHost: false,
+          connected: true,
+          cardCount: 0,
+          isFinished: false,
+          finishRank: null,
+          calledUno: false,
+          unoVulnerable: false,
+          hand: [],
+        };
+        players.push(newPlayer);
+        delete onlineKickedSessionsRef.current[senderSessionId];
+
+        broadcastHostState({
+          ...match,
+          players,
+          publicState: {
+            ...match.publicState,
+            deckCount: getDeckCountForPlayers(players.length),
+            lastActionText: `${cleanName} joined the table`,
+          },
+        });
+        return;
+      }
+
+      const sender = match.players.find((p) => p.sessionId === senderSessionId);
+      if (!sender) return;
+      const playerId = sender.id;
+
+      if (msg.type === 'update_name') {
+        if (match.publicState.phase !== 'lobby') return;
+        const cleanName = (msg.name || 'Player').trim().slice(0, 18) || 'Player';
+        const players = match.players.map((p) =>
+          p.id === playerId ? { ...p, name: cleanName } : p
+        );
+        broadcastHostState({ ...match, players });
+        return;
+      }
+
+      if (msg.type === 'update_avatar') {
+        if (match.publicState.phase !== 'lobby') return;
+        const otherAvatars = match.players
+          .filter((p) => p.id !== playerId)
+          .map((p) => p.avatarId);
+        const uniqueAvatar = pickUniqueAvatarId(msg.avatarId, otherAvatars);
+        const players = match.players.map((p) =>
+          p.id === playerId ? { ...p, avatarId: uniqueAvatar } : p
+        );
+        broadcastHostState({ ...match, players });
+        return;
+      }
+
+      if (msg.type === 'reaction') {
+        broadcastReaction({
+          id: generateId('rx'),
+          playerId,
+          emoji: msg.emoji,
+          timestamp: Date.now(),
+        });
+        return;
+      }
+
+      if (msg.type === 'play_card') {
+        const res = applyPlayCard(match, playerId, msg.cardId, msg.chosenColor);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'play_multi_cards') {
+        const res = applyPlayMultipleCards(match, playerId, msg.cardId);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'choose_first_wild_color') {
+        const res = applyChooseFirstWildColor(match, playerId, msg.chosenColor);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'draw_card') {
+        const res = applyDrawCard(match, playerId);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'pass_turn') {
+        const res = applyPassTurn(match, playerId);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'call_uno') {
+        const res = applyCallUno(match, playerId);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'catch_uno') {
+        const res = applyCatchUno(match, playerId);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+      }
+    },
+    [broadcastHostState, broadcastReaction]
+  );
+
   const registerHostChannel = useCallback(
     (channelId: string, ch: PeerChannel) => {
       channelsRef.current.set(channelId, ch);
@@ -493,6 +748,21 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       guestOfflinePcRef.current = null;
     }
 
+    if (onlineHostRef.current) {
+      const handle = onlineHostRef.current;
+      onlineHostRef.current = null;
+      handle.close().catch(() => {});
+    }
+    if (onlineGuestRef.current) {
+      const handle = onlineGuestRef.current;
+      onlineGuestRef.current = null;
+      handle.close().catch(() => {});
+    }
+    onlineKickedSessionsRef.current = {};
+    onlineLatestReactionRef.current = null;
+    onlineSeenReactionIdRef.current = null;
+    onlineSeenErrorNonceRef.current = 0;
+
     hostMatchRef.current = null;
     guestTargetPinRef.current = null;
     clearActiveRoom();
@@ -537,7 +807,10 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         }
       }
 
-      const pin = initialMatch?.publicState.roomPin || restorePin || generateRoomPin();
+      const pin =
+        initialMatch?.publicState.roomPin ||
+        restorePin ||
+        (mode === 'online' ? generateOnlineRoomCode() : generateRoomPin());
 
       if (!initialMatch) {
         const hostAvatar = pickUniqueAvatarId(avatarIdRef.current, []);
@@ -607,6 +880,68 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         setStatus('connected');
         broadcastHostState(initialMatch);
         saveActiveRoom({ pin, mode: 'offline', isHost: true, updatedAt: Date.now() });
+        return;
+      }
+
+      if (mode === 'online') {
+        setStatus('creating');
+        const syncedInitial = syncPublicPlayers(initialMatch);
+        hostMatchRef.current = syncedInitial;
+
+        createOnlineHostRoom({
+          preferredCode: restorePin || undefined,
+          initialState: buildOnlinePayload(syncedInitial),
+          onAction: handleOnlineAction,
+          onGuestDisconnect: (disconnectedSessionId) => {
+            const current = hostMatchRef.current;
+            if (!current) return;
+            const target = current.players.find(
+              (p) => p.sessionId === disconnectedSessionId
+            );
+            if (!target) return;
+            const players = current.players.map((p) =>
+              p.id === target.id ? { ...p, connected: false } : p
+            );
+            broadcastHostState({
+              ...current,
+              players,
+              publicState: {
+                ...current.publicState,
+                lastActionText: `${target.name} disconnected (slot saved)`,
+              },
+            });
+          },
+          onConnectionChange: (connected) => {
+            if (intentionallyLeavingRef.current) return;
+            setStatus(connected ? 'connected' : 'reconnecting');
+          },
+        })
+          .then((handle) => {
+            if (intentionallyLeavingRef.current) {
+              handle.close().catch(() => {});
+              return;
+            }
+            onlineHostRef.current = handle;
+            if (hostMatchRef.current) {
+              hostMatchRef.current.publicState.roomPin = handle.roomCode;
+              broadcastHostState(hostMatchRef.current);
+            }
+            setStatus('connected');
+            saveActiveRoom({
+              pin: handle.roomCode,
+              mode: 'online',
+              isHost: true,
+              updatedAt: Date.now(),
+            });
+          })
+          .catch((err: unknown) => {
+            if (intentionallyLeavingRef.current) return;
+            const message =
+              err instanceof Error ? err.message : 'Unable to create Online room';
+            leaveSession();
+            setStatus('error');
+            setErrorMsg(message);
+          });
         return;
       }
 
@@ -681,7 +1016,9 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     },
     [
       broadcastHostState,
+      buildOnlinePayload,
       handleHostIncomingMessage,
+      handleOnlineAction,
       leaveSession,
       registerHostChannel,
       unregisterHostChannel,
@@ -723,6 +1060,106 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         leaveSession();
         setErrorMsg(reason);
       }
+    },
+    [leaveSession, pushReaction, showToast]
+  );
+
+  // Join Online Room by 5-digit Code
+  const joinOnlineTable = useCallback(
+    (rawCode: string) => {
+      const cleanCode = rawCode.replace(/\D/g, '').slice(0, 5);
+      if (cleanCode.length !== 5) {
+        setErrorMsg('Enter a valid 5-digit Online Code');
+        return;
+      }
+
+      leaveSession();
+      intentionallyLeavingRef.current = false;
+      setRole('guest');
+      setStatus('connecting');
+      setErrorMsg(null);
+
+      joinOnlineGuestRoom({
+        roomCode: cleanCode,
+        sessionId: sessionIdRef.current,
+        helloMsg: {
+          type: 'hello',
+          sessionId: sessionIdRef.current,
+          name: playerNameRef.current || 'Player',
+          avatarId: avatarIdRef.current,
+        },
+        onState: (synced) => {
+          if (intentionallyLeavingRef.current) return;
+          const kickReason = synced.kickedSessions?.[sessionIdRef.current];
+          if (kickReason) {
+            leaveSession();
+            setErrorMsg(kickReason);
+            return;
+          }
+
+          const pid = synced.playerIdBySession[sessionIdRef.current] || null;
+          setGameState(synced.publicState);
+          setMyPlayerId(pid);
+          setMyHand(pid ? synced.hands[pid] || [] : []);
+          setStatus('connected');
+          setErrorMsg(null);
+
+          if (
+            synced.publicState.lastSoundEvent &&
+            synced.publicState.turnNonce !== lastPlayedNonceRef.current
+          ) {
+            lastPlayedNonceRef.current = synced.publicState.turnNonce;
+            soundEngine.playEvent(synced.publicState.lastSoundEvent);
+          }
+
+          if (
+            synced.lastReaction &&
+            synced.lastReaction.id !== onlineSeenReactionIdRef.current
+          ) {
+            onlineSeenReactionIdRef.current = synced.lastReaction.id;
+            pushReaction(synced.lastReaction);
+          }
+
+          if (
+            synced.errorNotice &&
+            synced.errorNotice.sessionId === sessionIdRef.current &&
+            synced.errorNotice.nonce !== onlineSeenErrorNonceRef.current
+          ) {
+            onlineSeenErrorNonceRef.current = synced.errorNotice.nonce;
+            showToast(synced.errorNotice.message);
+          }
+        },
+        onRoomMissing: () => {
+          if (intentionallyLeavingRef.current) return;
+          leaveSession();
+          setErrorMsg('Online room was closed by the Host.');
+        },
+        onConnectionChange: (connected) => {
+          if (intentionallyLeavingRef.current) return;
+          setStatus(connected ? 'connected' : 'reconnecting');
+        },
+      })
+        .then((handle) => {
+          if (intentionallyLeavingRef.current) {
+            handle.close().catch(() => {});
+            return;
+          }
+          onlineGuestRef.current = handle;
+          saveActiveRoom({
+            pin: cleanCode,
+            mode: 'online',
+            isHost: false,
+            updatedAt: Date.now(),
+          });
+        })
+        .catch((err: unknown) => {
+          if (intentionallyLeavingRef.current) return;
+          const message =
+            err instanceof Error ? err.message : 'Unable to join Online room';
+          leaveSession();
+          setStatus('error');
+          setErrorMsg(message);
+        });
     },
     [leaveSession, pushReaction, showToast]
   );
@@ -1101,7 +1538,11 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       }
 
       if (role === 'guest') {
-        if (guestConnRef.current?.open) {
+        if (onlineGuestRef.current) {
+          onlineGuestRef.current.sendAction(msg).catch(() => {
+            showToast('Connection paused — reconnecting...');
+          });
+        } else if (guestConnRef.current?.open) {
           guestConnRef.current.send(msg);
         } else if (guestOfflineDcRef.current?.readyState === 'open') {
           guestOfflineDcRef.current.send(JSON.stringify(msg));
@@ -1150,6 +1591,11 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
           }, 100);
           channelsRef.current.delete(chId);
         }
+      }
+
+      if (onlineHostRef.current && target.sessionId) {
+        onlineKickedSessionsRef.current[target.sessionId] =
+          'Removed from the table by the Host';
       }
 
       const players = match.players.filter((p) => p.id !== targetPlayerId);
@@ -1299,6 +1745,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     offlineGuestAnswer,
     createTable,
     joinLanTable,
+    joinOnlineTable,
     createOfflineOffer,
     acceptOfflineAnswer,
     joinOfflineWithOffer,

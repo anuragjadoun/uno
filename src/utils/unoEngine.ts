@@ -1,6 +1,7 @@
 import type {
   CardColor,
   CardValue,
+  ConnectionMode,
   HostPlayer,
   HouseRules,
   PublicGameState,
@@ -281,7 +282,7 @@ function normalizeUnoFlags(player: HostPlayer): HostPlayer {
 export function startNewMatch(
   existingPlayers: HostPlayer[],
   roomPin: string,
-  mode: 'lan' | 'offline',
+  mode: ConnectionMode,
   rules: HouseRules
 ): HostMatchState {
   const deckCount = getDeckCountForPlayers(existingPlayers.length);

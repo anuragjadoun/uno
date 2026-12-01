@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="obsidianGlow" cx="50%" cy="38%" r="65%">
+      <stop offset="0%" stop-color="#27272A" />
+      <stop offset="55%" stop-color="#121215" />
+      <stop offset="100%" stop-color="#09090B" />
+    </radialGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="45%" stop-color="#FDE68A" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="bladeRed" x1="256" y1="88" x2="310" y2="265" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444" />
+      <stop offset="100%" stop-color="#DC2626" />
+    </linearGradient>
+    <linearGradient id="bladeAmber" x1="424" y1="256" x2="247" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+    <linearGradient id="bladeEmerald" x1="256" y1="424" x2="202" y2="247" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <linearGradient id="bladeBlue" x1="88" y1="256" x2="265" y2="202" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#3B82F6" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed Midnight Obsidian base for maskable & rounded-square icons -->
+  <rect width="512" height="512" rx="112" fill="url(#obsidianGlow)" />
+  <rect x="14" y="14" width="484" height="484" rx="100" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="3" />
+
+  <!-- Ambient vortex halo -->
+  <circle cx="256" cy="256" r="148" fill="#FFFFFF" fill-opacity="0.025" />
+
+  <!-- 4-Blade Spiral Vortex (centered inside maskable safe zone) -->
+  <g>
+    <path
+      d="M 256 90 C 358 112 374 224 294 264 C 326 234 324 156 256 90 Z"
+      fill="url(#bladeRed)"
+    />
+    <path
+      d="M 256 90 C 358 112 374 224 294 264 C 326 234 324 156 256 90 Z"
+      fill="url(#bladeAmber)"
+      transform="rotate(90 256 256)"
+    />
+    <path
+      d="M 256 90 C 358 112 374 224 294 264 C 326 234 324 156 256 90 Z"
+      fill="url(#bladeEmerald)"
+      transform="rotate(180 256 256)"
+    />
+    <path
+      d="M 256 90 C 358 112 374 224 294 264 C 326 234 324 156 256 90 Z"
+      fill="url(#bladeBlue)"
+      transform="rotate(270 256 256)"
+    />
+  </g>
+
+  <!-- Sharp glowing center core -->
+  <circle cx="256" cy="256" r="46" fill="url(#coreGlow)" />
+  <circle cx="256" cy="256" r="24" fill="#09090B" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2" />
+  <circle cx="256" cy="256" r="11" fill="#FAFAFA" />
+</svg>

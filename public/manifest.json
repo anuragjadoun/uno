@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "letsplayuno",
+  "short_name": "letsplayuno",
+  "description": "Gather your squad on Wi-Fi, hotspot, or online—shuffle the deck and play pure UNO.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

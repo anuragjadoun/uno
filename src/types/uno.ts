@@ -32,7 +32,7 @@ export interface HouseRules {
   startingCards: 5 | 7 | 10;
 }
 
-export type ConnectionMode = 'lan' | 'offline';
+export type ConnectionMode = 'lan' | 'offline' | 'online';
 export type GamePhase = 'lobby' | 'playing' | 'finished';
 export type ReactionEmoji = '😂' | '🔥' | '😭' | '😱' | '👏';
 
