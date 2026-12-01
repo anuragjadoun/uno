@@ -1064,12 +1064,12 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     [leaveSession, pushReaction, showToast]
   );
 
-  // Join Online Room by 5-digit Code
+  // Join Online Room by 8-digit PIN
   const joinOnlineTable = useCallback(
     (rawCode: string) => {
-      const cleanCode = rawCode.replace(/\D/g, '').slice(0, 5);
-      if (cleanCode.length !== 5) {
-        setErrorMsg('Enter a valid 5-digit Online Code');
+      const cleanCode = rawCode.replace(/\D/g, '').slice(0, 8);
+      if (cleanCode.length !== 8) {
+        setErrorMsg('Enter a valid 8-digit Online PIN');
         return;
       }
 

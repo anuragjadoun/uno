@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ConnectionMode } from './types/uno';
+import type { ConnectionMode, TableTheme } from './types/uno';
 import type { AvatarId } from './data/avatars';
 import { useUnoSession } from './hooks/useUnoSession';
 import { soundEngine } from './utils/soundEngine';
@@ -8,10 +8,13 @@ import {
   getActiveRoom,
   getSavedAvatarId,
   getSavedPlayerName,
+  getSavedTheme,
   saveAvatarId,
   savePlayerName,
+  saveTheme,
   type ActiveRoomSession,
 } from './utils/storage';
+import { getNextTheme, THEME_TOKENS } from './utils/theme';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { GameTable } from './components/GameTable';
@@ -29,16 +32,27 @@ export default function App() {
   });
   const [playerName, setPlayerName] = useState<string>(() => getSavedPlayerName() || 'Player');
   const [avatarId, setAvatarId] = useState<AvatarId>(() => getSavedAvatarId());
+  const [theme, setTheme] = useState<TableTheme>(() => getSavedTheme());
   const [mode, setMode] = useState<ConnectionMode>('lan');
   const [muted, setMuted] = useState<boolean>(() => soundEngine.isMuted());
   const [savedRoom, setSavedRoom] = useState<ActiveRoomSession | null>(() => getActiveRoom());
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [localToast, setLocalToast] = useState<string | null>(null);
 
+  const t = THEME_TOKENS[theme];
+
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', t.metaColor);
+    }
+    document.body.style.backgroundColor = t.metaColor;
+  }, [t.metaColor]);
+
   useEffect(() => {
     if (!localToast) return;
-    const t = window.setTimeout(() => setLocalToast(null), 2600);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setLocalToast(null), 2600);
+    return () => window.clearTimeout(timer);
   }, [localToast]);
 
   const session = useUnoSession(playerName, avatarId);
@@ -76,7 +90,7 @@ export default function App() {
     sendReaction,
   } = session;
 
-  // Handle ?room=XXXX (LAN) or ?room=XXXXX (Online) auto-join on initial load
+  // Handle ?room=XXXX (LAN) or ?room=XXXXXXXX (Online) auto-join on initial load
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const roomPin = params.get('room');
@@ -84,7 +98,7 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
       setMode('lan');
       joinLanTable(roomPin);
-    } else if (roomPin && /^\d{5}$/.test(roomPin)) {
+    } else if (roomPin && /^\d{8}$/.test(roomPin)) {
       window.history.replaceState({}, '', window.location.pathname);
       setMode('online');
       joinOnlineTable(roomPin);
@@ -133,6 +147,14 @@ export default function App() {
     [gameState, updateAvatarInLobby]
   );
 
+  const handleCycleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = getNextTheme(prev);
+      saveTheme(next);
+      return next;
+    });
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     const next = !muted;
     soundEngine.setMuted(next);
@@ -180,6 +202,8 @@ export default function App() {
           onChangeName={handleNameChange}
           avatarId={avatarId}
           onChangeAvatar={handleAvatarChange}
+          theme={theme}
+          onCycleTheme={handleCycleTheme}
           mode={mode}
           onChangeMode={setMode}
           status={status}
@@ -213,8 +237,10 @@ export default function App() {
           myPlayerId={myPlayerId}
           playerName={playerName}
           isHost={role === 'host'}
+          theme={theme}
           muted={muted}
           offlineSlot={offlineSlot}
+          onCycleTheme={handleCycleTheme}
           onToggleMute={handleToggleMute}
           onChangeName={handleNameChange}
           onUpdateRules={updateHouseRules}
@@ -235,7 +261,9 @@ export default function App() {
           reactions={reactions}
           isHost={role === 'host'}
           isReconnecting={status === 'reconnecting'}
+          theme={theme}
           muted={muted}
+          onCycleTheme={handleCycleTheme}
           onToggleMute={handleToggleMute}
           onPlayCard={playCard}
           onPlayMultiCards={playMultiCards}
@@ -254,17 +282,21 @@ export default function App() {
 
       {/* Non-blocking Toast Alert */}
       {(toastMsg || localToast) && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-zinc-900 border border-[#F59E0B]/50 text-amber-200 text-xs font-semibold shadow-2xl pointer-events-none">
+        <div
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl ${t.modalCard} border border-amber-400/50 ${t.isLight ? 'text-amber-800' : 'text-amber-200'} text-xs font-semibold shadow-2xl pointer-events-none`}
+        >
           {localToast || toastMsg}
         </div>
       )}
 
       {/* Leave Active Match Confirmation Modal */}
       {confirmLeaveOpen && (
-        <div className="fixed inset-0 z-[70] bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-zinc-900 border border-zinc-800 rounded-3xl p-5 shadow-2xl text-center">
-            <h3 className="font-display font-bold text-lg text-white">Leave active match?</h3>
-            <p className="mt-1.5 text-xs text-zinc-400 leading-relaxed">
+        <div className={`fixed inset-0 z-[70] ${t.modalBackdrop} flex items-center justify-center p-4`}>
+          <div className={`w-full max-w-xs ${t.modalCard} rounded-3xl p-5 text-center`}>
+            <h3 className={`font-display font-bold text-lg ${t.headingText}`}>
+              Leave active match?
+            </h3>
+            <p className={`mt-1.5 text-xs ${t.mutedText} leading-relaxed`}>
               {role === 'host'
                 ? 'As Host, leaving will end the current table for connected players.'
                 : 'You can rejoin quickly using the same room code and name if needed.'}
@@ -273,14 +305,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setConfirmLeaveOpen(false)}
-                className="min-h-[44px] rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer"
+                className={`min-h-[44px] rounded-xl ${t.neutralBtn} text-xs font-semibold cursor-pointer`}
               >
                 Stay
               </button>
               <button
                 type="button"
                 onClick={handleConfirmedLeave}
-                className="min-h-[44px] rounded-xl bg-[#EF4444] hover:bg-red-500 text-white text-xs font-bold cursor-pointer"
+                className="min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-500 border-b-4 border-rose-800 active:border-b-0 active:translate-y-0.5 text-white text-xs font-bold cursor-pointer transition-all"
               >
                 Leave Table
               </button>

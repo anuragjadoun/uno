@@ -17,11 +17,14 @@ import type {
   CardColor,
   PublicGameState,
   ReactionEmoji,
+  TableTheme,
   UnoCard,
 } from '../types/uno';
 import { formatOrdinalRank, isCardPlayable, isNumberCard } from '../utils/unoEngine';
+import { THEME_TOKENS } from '../utils/theme';
 import { UnoCardView, type UnoCardSize } from './UnoCardView';
 import { PlayerAvatar } from './PlayerAvatar';
+import { ThemeSwitchButton } from './ThemeSwitchButton';
 
 interface GameTableProps {
   gameState: PublicGameState;
@@ -30,7 +33,9 @@ interface GameTableProps {
   reactions: ActiveReaction[];
   isHost: boolean;
   isReconnecting: boolean;
+  theme: TableTheme;
   muted: boolean;
+  onCycleTheme: () => void;
   onToggleMute: () => void;
   onPlayCard: (cardId: string, chosenColor?: CardColor) => void;
   onPlayMultiCards: (cardId: string) => void;
@@ -49,17 +54,17 @@ interface GameTableProps {
 const REACTION_LIST: ReactionEmoji[] = ['😂', '🔥', '😭', '😱', '👏'];
 
 const WILD_CHOICES: { color: CardColor; label: string; bg: string; ring: string }[] = [
-  { color: 'red', label: 'Red', bg: 'bg-red-600 hover:bg-red-500', ring: 'border-red-300' },
-  { color: 'blue', label: 'Blue', bg: 'bg-blue-600 hover:bg-blue-500', ring: 'border-blue-300' },
+  { color: 'red', label: 'Red', bg: 'bg-rose-600 hover:bg-rose-500', ring: 'border-rose-300' },
+  { color: 'blue', label: 'Blue', bg: 'bg-sky-600 hover:bg-sky-500', ring: 'border-sky-300' },
   { color: 'green', label: 'Green', bg: 'bg-emerald-600 hover:bg-emerald-500', ring: 'border-emerald-300' },
-  { color: 'yellow', label: 'Yellow', bg: 'bg-amber-400 hover:bg-amber-300 text-slate-950', ring: 'border-amber-200' },
+  { color: 'yellow', label: 'Yellow', bg: 'bg-amber-400 hover:bg-amber-300 text-zinc-950', ring: 'border-amber-200' },
 ];
 
-const COLOR_BADGE: Record<CardColor, { label: string; dot: string; text: string }> = {
-  red: { label: 'Red', dot: 'bg-red-500', text: 'text-red-300' },
-  blue: { label: 'Blue', dot: 'bg-blue-500', text: 'text-blue-300' },
-  green: { label: 'Green', dot: 'bg-emerald-500', text: 'text-emerald-300' },
-  yellow: { label: 'Yellow', dot: 'bg-amber-400', text: 'text-amber-300' },
+const COLOR_BADGE: Record<CardColor, { label: string; dot: string; darkText: string; lightText: string }> = {
+  red: { label: 'Red', dot: 'bg-rose-500', darkText: 'text-rose-300', lightText: 'text-rose-700' },
+  blue: { label: 'Blue', dot: 'bg-sky-500', darkText: 'text-sky-300', lightText: 'text-sky-700' },
+  green: { label: 'Green', dot: 'bg-emerald-500', darkText: 'text-emerald-300', lightText: 'text-emerald-700' },
+  yellow: { label: 'Yellow', dot: 'bg-amber-400', darkText: 'text-amber-300', lightText: 'text-amber-700' },
 };
 
 export const GameTable: React.FC<GameTableProps> = ({
@@ -69,7 +74,9 @@ export const GameTable: React.FC<GameTableProps> = ({
   reactions,
   isHost,
   isReconnecting,
+  theme,
   muted,
+  onCycleTheme,
   onToggleMute,
   onPlayCard,
   onPlayMultiCards,
@@ -87,6 +94,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [pendingWildCard, setPendingWildCard] = useState<UnoCard | null>(null);
   const [shakingCardId, setShakingCardId] = useState<string | null>(null);
 
+  const t = THEME_TOKENS[theme];
   const myPlayer = gameState.players.find((p) => p.id === myPlayerId) || null;
   const currentTurnPlayer = gameState.players[gameState.currentPlayerIndex] || null;
   const isMyTurn = Boolean(
@@ -236,53 +244,71 @@ export const GameTable: React.FC<GameTableProps> = ({
     myHand.length >= 6 && myHand.length <= 7 ? '-mx-[3px] sm:mx-0' : '';
 
   return (
-    <div className="h-[100dvh] w-full table-felt flex flex-col justify-between overflow-hidden select-none">
+    <div
+      data-theme={theme}
+      className="h-[100dvh] w-full table-felt flex flex-col justify-between overflow-hidden select-none"
+    >
       {/* Top Header + Compact Multi-Row Players Grid */}
-      <header className="shrink-0 bg-zinc-950/75 border-b border-zinc-800/90 backdrop-blur-md z-20">
+      <header className={`shrink-0 ${t.headerBar} z-20`}>
         {/* Compact Utility Row */}
         <div className="max-w-6xl mx-auto px-3 pt-2 pb-1.5 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onRequestLeave}
-            className="min-h-[38px] px-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 hover:bg-zinc-800 text-zinc-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            className={`min-h-[38px] px-2.5 rounded-xl ${t.iconBtn} text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer`}
             aria-label="Leave match"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Leave</span>
           </button>
 
-          <div className="flex items-center gap-3 text-xs">
-            <span className="font-mono-num text-zinc-400">
-              {gameState.mode === 'online' ? `Code ${gameState.roomPin}` : `PIN ${gameState.roomPin}`}
+          <div className="flex items-center gap-2 sm:gap-3 text-xs min-w-0">
+            <span className={`font-mono-num ${t.mutedText} truncate`}>
+              PIN {gameState.roomPin}
             </span>
-            <span className="text-zinc-600" aria-hidden="true">·</span>
+            <span className={t.mutedText} aria-hidden="true">·</span>
             <motion.span
               key={gameState.direction}
               initial={{ scale: 0.85, opacity: 0.6 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.2 }}
-              className="font-semibold text-zinc-200 flex items-center gap-1"
+              className={`font-semibold ${t.headingText} flex items-center gap-1 shrink-0`}
             >
               <span className="text-base leading-none text-[#F59E0B]">
                 {gameState.direction === 1 ? '↻' : '↺'}
               </span>
-              <span>{gameState.direction === 1 ? 'Clockwise' : 'Counter'}</span>
+              <span className="hidden xs:inline sm:inline">
+                {gameState.direction === 1 ? 'Clockwise' : 'Counter'}
+              </span>
             </motion.span>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleMute}
-            className="min-h-[38px] min-w-[38px] rounded-xl bg-zinc-900/90 border border-zinc-800 hover:bg-zinc-800 text-zinc-200 flex items-center justify-center transition-colors"
-            aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
-          >
-            {muted ? <VolumeX className="w-4 h-4 text-zinc-400" /> : <Volume2 className="w-4 h-4 text-[#F59E0B]" />}
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ThemeSwitchButton theme={theme} onCycleTheme={onCycleTheme} compact />
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className={`min-h-[38px] min-w-[38px] rounded-xl ${t.iconBtn} flex items-center justify-center transition-colors cursor-pointer`}
+              aria-label={muted ? 'Unmute sound effects' : 'Mute sound effects'}
+            >
+              {muted ? (
+                <VolumeX className={`w-4 h-4 ${t.mutedText}`} />
+              ) : (
+                <Volume2 className="w-4 h-4 text-[#F59E0B]" />
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Reconnecting Banner */}
         {isReconnecting && (
-          <div className="bg-amber-500/15 border-t border-amber-400/30 px-3 py-1 text-center text-xs font-semibold text-amber-300">
+          <div
+            className={`border-t px-3 py-1 text-center text-xs font-semibold ${
+              t.isLight
+                ? 'bg-amber-100 border-amber-300 text-amber-900'
+                : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+            }`}
+          >
             {gameState.mode === 'online' ? 'Reconnecting to Online Room...' : 'Reconnecting to Host over LAN...'}
           </div>
         )}
@@ -302,10 +328,10 @@ export const GameTable: React.FC<GameTableProps> = ({
                 key={p.id}
                 className={`relative flex items-center justify-between gap-1.5 px-2 py-1 text-xs rounded-lg border transition-all min-w-0 ${
                   isTurn
-                    ? 'bg-zinc-800/95 border-[#F59E0B] ring-1 ring-[#F59E0B]/70 shadow-md'
+                    ? t.playerPillTurn
                     : p.isFinished
-                      ? 'bg-emerald-950/35 border-[#10B981]/40 opacity-85'
-                      : 'bg-zinc-900/80 border-zinc-800/90'
+                      ? t.playerPillFinished
+                      : t.playerPillIdle
                 }`}
               >
                 {/* Floating Emoji Reactions over Avatar */}
@@ -331,7 +357,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <PlayerAvatar
                       avatarId={p.avatarId}
                       size="xs"
-                      className={isTurn ? 'ring-2 ring-[#F59E0B]' : 'ring-1 ring-white/15'}
+                      className={isTurn ? 'ring-2 ring-amber-400' : 'ring-1 ring-current/15'}
                     />
                     {!p.connected && (
                       <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-zinc-950 border border-zinc-700 flex items-center justify-center">
@@ -340,7 +366,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     )}
                   </div>
 
-                  <span className="font-semibold text-white truncate leading-tight">
+                  <span className="font-semibold truncate leading-tight">
                     {p.name}
                     {isMe ? '★' : ''}
                   </span>
@@ -350,8 +376,12 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <span
                     className={`shrink-0 font-mono-num font-bold text-[10px] px-1.5 py-0.5 rounded-md ${
                       p.finishRank === 1
-                        ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
-                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                        ? t.isLight
+                          ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                          : 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                        : t.isLight
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                     }`}
                   >
                     {formatOrdinalRank(p.finishRank)}
@@ -361,8 +391,10 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <span
                     className={`shrink-0 font-mono-num font-bold text-[11px] px-1.5 py-0.5 rounded-md ${
                       isTurn && gameState.pendingDrawCount > 0
-                        ? 'bg-red-500/20 text-red-300'
-                        : 'bg-zinc-800 text-zinc-200'
+                        ? t.isLight
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-rose-500/20 text-rose-300'
+                        : t.playerCountIdle
                     }`}
                   >
                     {p.cardCount}
@@ -380,21 +412,29 @@ export const GameTable: React.FC<GameTableProps> = ({
         {/* Turn & Active Color Strip */}
         <div className="mb-3 sm:mb-5 flex flex-wrap items-center justify-center gap-3 text-xs sm:text-sm">
           <div className="flex items-center gap-2 font-semibold">
-            <span className={`w-3.5 h-3.5 rounded-full border border-white/80 shadow ${activeColorMeta.dot}`} />
-            <span className={activeColorMeta.text}>Color: {activeColorMeta.label}</span>
+            <span className={`w-3.5 h-3.5 rounded-full border border-white/90 shadow ${activeColorMeta.dot}`} />
+            <span className={t.isLight ? activeColorMeta.lightText : activeColorMeta.darkText}>
+              Color: {activeColorMeta.label}
+            </span>
           </div>
 
           {gameState.pendingDrawCount > 0 && (
             <>
-              <span className="text-zinc-600" aria-hidden="true">·</span>
-              <span className="font-mono-num font-extrabold text-red-400 bg-red-950/60 border border-[#EF4444]/40 px-2.5 py-0.5 rounded-lg">
+              <span className={t.mutedText} aria-hidden="true">·</span>
+              <span
+                className={`font-mono-num font-extrabold px-2.5 py-0.5 rounded-lg border ${
+                  t.isLight
+                    ? 'text-rose-700 bg-rose-100 border-rose-300'
+                    : 'text-rose-300 bg-rose-950/65 border-rose-500/45'
+                }`}
+              >
                 Stack +{gameState.pendingDrawCount}
               </span>
             </>
           )}
 
-          <span className="text-zinc-600" aria-hidden="true">·</span>
-          <span className={isMyTurn ? 'font-bold text-amber-300' : 'text-zinc-300'}>
+          <span className={t.mutedText} aria-hidden="true">·</span>
+          <span className={isMyTurn ? `font-bold ${t.accentText}` : t.bodyText}>
             {isMyTurn
               ? gameState.pendingDrawCount > 0
                 ? gameState.rules.stackDrawCards
@@ -410,8 +450,10 @@ export const GameTable: React.FC<GameTableProps> = ({
           {/* Draw Pile (Strict 1-card voluntary draw limit per turn) */}
           <div className="flex flex-col items-center gap-2">
             <div className="relative">
-              <div className="absolute top-1.5 left-1.5 w-[84px] h-[124px] sm:w-28 sm:h-40 rounded-2xl bg-zinc-900 border border-zinc-700 pointer-events-none" />
-              <div className={`relative rounded-2xl transition-opacity ${isDrawLocked ? 'opacity-55' : ''}`}>
+              <div
+                className={`absolute top-1.5 left-1.5 w-[84px] h-[124px] sm:w-28 sm:h-40 rounded-xl border pointer-events-none ${t.drawStackBack}`}
+              />
+              <div className={`relative rounded-xl transition-opacity ${isDrawLocked ? 'opacity-55' : ''}`}>
                 <UnoCardView
                   faceDown
                   size="lg"
@@ -425,8 +467,8 @@ export const GameTable: React.FC<GameTableProps> = ({
                   }
                 />
                 {isDrawLocked && (
-                  <div className="absolute inset-0 rounded-2xl bg-zinc-950/55 flex items-center justify-center pointer-events-none">
-                    <span className="px-2 py-1 rounded-lg bg-zinc-900/90 border border-zinc-600 text-[10px] font-bold text-zinc-200 flex items-center gap-1">
+                  <div className="absolute inset-0 rounded-xl bg-black/45 flex items-center justify-center pointer-events-none">
+                    <span className="px-2 py-1 rounded-lg bg-zinc-900/90 border border-white/25 text-[10px] font-bold text-white flex items-center gap-1">
                       <Lock className="w-3 h-3 text-[#F59E0B]" />
                       <span>Drawn</span>
                     </span>
@@ -434,7 +476,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 )}
               </div>
             </div>
-            <span className="text-[11px] font-mono-num text-zinc-400">
+            <span className={`text-[11px] font-mono-num ${t.mutedText}`}>
               {gameState.pendingDrawCount > 0 && isMyTurn
                 ? `Tap to Draw +${gameState.pendingDrawCount}`
                 : isDrawLocked
@@ -470,7 +512,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 )}
               </AnimatePresence>
             </div>
-            <span className="text-[11px] font-mono-num text-zinc-400">
+            <span className={`text-[11px] font-mono-num ${t.mutedText}`}>
               Discard ({gameState.discardCount})
             </span>
           </div>
@@ -482,7 +524,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             <button
               type="button"
               onClick={onPassTurn}
-              className="min-h-[42px] px-5 rounded-xl bg-[#F59E0B] hover:bg-amber-400 active:scale-95 text-zinc-950 font-display font-extrabold text-sm flex items-center gap-2 shadow-lg transition-all cursor-pointer"
+              className={`min-h-[44px] px-5 rounded-xl ${t.primaryBtn} font-display text-sm flex items-center gap-2 cursor-pointer`}
             >
               <SkipForward className="w-4 h-4" />
               <span>Pass Turn</span>
@@ -501,8 +543,12 @@ export const GameTable: React.FC<GameTableProps> = ({
               <div
                 className={`mt-3 px-3 py-1.5 rounded-2xl border flex items-center gap-2 text-xs font-semibold max-w-md ${
                   isCatch
-                    ? 'bg-red-950/75 border-red-500/50 text-red-200'
-                    : 'bg-amber-950/65 border-amber-400/50 text-amber-200'
+                    ? t.isLight
+                      ? 'bg-rose-100 border-rose-300 text-rose-900'
+                      : 'bg-rose-950/75 border-rose-500/50 text-rose-200'
+                    : t.isLight
+                      ? 'bg-amber-100 border-amber-300 text-amber-900'
+                      : 'bg-amber-950/65 border-amber-400/50 text-amber-200'
                 }`}
               >
                 <PlayerAvatar avatarId={noticePlayer.avatarId} size="xs" />
@@ -511,7 +557,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             );
           }
           return (
-            <p className="mt-3 text-xs text-zinc-300 text-center max-w-md px-2 leading-snug">
+            <p className={`mt-3 text-xs ${t.bodyText} text-center max-w-md px-2 leading-snug`}>
               {gameState.lastActionText}
             </p>
           );
@@ -519,7 +565,7 @@ export const GameTable: React.FC<GameTableProps> = ({
       </main>
 
       {/* Bottom Zone: Reaction & Static UNO!/CAUGHT! Bar + Equal-Appearance Hand */}
-      <footer className="shrink-0 bg-zinc-950/80 border-t border-zinc-800/90 backdrop-blur-md pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <footer className={`shrink-0 ${t.footerBar} pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]`}>
         {/* Action & Emoji Reaction Bar */}
         <div className="max-w-5xl mx-auto px-3 pb-2 flex flex-wrap items-center justify-between gap-2">
           {/* Quick 1-Tap Reactions */}
@@ -529,7 +575,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                 key={emoji}
                 type="button"
                 onClick={() => onSendReaction(emoji)}
-                className="min-h-[38px] min-w-[38px] rounded-xl bg-zinc-900/90 border border-zinc-800 hover:bg-zinc-800 active:scale-90 text-lg flex items-center justify-center transition-transform cursor-pointer"
+                className={`min-h-[38px] min-w-[38px] rounded-xl ${t.iconBtn} active:scale-90 text-lg flex items-center justify-center transition-transform cursor-pointer`}
                 aria-label={`React ${emoji}`}
               >
                 {emoji}
@@ -543,9 +589,9 @@ export const GameTable: React.FC<GameTableProps> = ({
               type="button"
               onClick={onCallUno}
               disabled={!canCallUno}
-              className="min-h-[40px] px-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:hover:bg-zinc-900 border border-zinc-800 text-zinc-100 font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-default"
+              className={`min-h-[40px] px-3.5 rounded-xl ${t.unoNeutralBtn} font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-default`}
             >
-              <Megaphone className="w-3.5 h-3.5 text-zinc-300" />
+              <Megaphone className={`w-3.5 h-3.5 ${t.unoNeutralIcon}`} />
               <span>UNO!</span>
             </button>
 
@@ -556,11 +602,11 @@ export const GameTable: React.FC<GameTableProps> = ({
               className={`min-h-[40px] px-3.5 rounded-xl border font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 hasCatchablePlayer
                   ? 'bg-red-600 text-white border-red-400 shadow-lg shadow-red-600/50 animate-pulse hover:bg-red-500 cursor-pointer'
-                  : 'bg-zinc-900 border-zinc-800 text-zinc-100 cursor-default'
+                  : `${t.caughtIdleBtn} cursor-default`
               }`}
             >
               <AlertTriangle
-                className={`w-3.5 h-3.5 ${hasCatchablePlayer ? 'text-white' : 'text-zinc-300'}`}
+                className={`w-3.5 h-3.5 ${hasCatchablePlayer ? 'text-white' : t.caughtIdleIcon}`}
               />
               <span>CAUGHT!</span>
             </button>
@@ -570,7 +616,7 @@ export const GameTable: React.FC<GameTableProps> = ({
         {/* Zero-Scroll Multi-Row Equal-Appearance Hand OR Finished Spectator Banner */}
         {myPlayer?.isFinished && gameState.phase === 'playing' ? (
           <div className="px-4 py-5 text-center">
-            <p className="font-display font-bold text-sm sm:text-base text-amber-300">
+            <p className={`font-display font-bold text-sm sm:text-base ${t.accentText}`}>
               🏆 You finished {formatOrdinalRank(myPlayer.finishRank ?? 1)}! Watching remaining players...
             </p>
           </div>
@@ -595,12 +641,12 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {/* 4-Color Wild Picker Modal */}
       {(pendingWildCard || needFirstWildPick) && (
-        <div className="fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-zinc-900 border border-zinc-800 rounded-3xl p-5 shadow-2xl text-center">
-            <h3 className="font-display font-extrabold text-xl text-white">
+        <div className={`fixed inset-0 z-50 ${t.modalBackdrop} flex items-center justify-center p-4`}>
+          <div className={`w-full max-w-xs ${t.modalCard} rounded-3xl p-5 text-center`}>
+            <h3 className={`font-display font-extrabold text-xl ${t.headingText}`}>
               {needFirstWildPick ? 'Choose Starting Color' : 'Pick Wild Color'}
             </h3>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className={`mt-1 text-xs ${t.mutedText}`}>
               Tap a color to continue play
             </p>
 
@@ -621,7 +667,7 @@ export const GameTable: React.FC<GameTableProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingWildCard(null)}
-                className="mt-4 w-full min-h-[42px] rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold"
+                className={`mt-4 w-full min-h-[42px] rounded-xl ${t.neutralBtn} text-xs font-semibold cursor-pointer`}
               >
                 Cancel
               </button>
@@ -632,19 +678,19 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {/* Final Match Standings Leaderboard Modal */}
       {gameState.phase === 'finished' && (
-        <div className="fixed inset-0 z-50 bg-zinc-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className={`fixed inset-0 z-50 ${t.modalBackdrop} flex items-center justify-center p-4`}>
           <motion.div
             initial={{ scale: 0.9, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="w-full max-w-md bg-zinc-900 border border-[#F59E0B]/50 rounded-3xl p-6 shadow-2xl text-center"
+            className={`w-full max-w-md ${t.modalCard} border-amber-400/50 rounded-3xl p-6 text-center`}
           >
             <div className="w-16 h-16 mx-auto rounded-2xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center mb-3">
               <Trophy className="w-8 h-8 text-[#F59E0B]" />
             </div>
-            <h2 className="font-display font-black text-2xl sm:text-3xl text-white">
+            <h2 className={`font-display font-black text-2xl sm:text-3xl ${t.headingText}`}>
               Final Match Standings
             </h2>
-            <p className="mt-1 text-xs text-zinc-400">
+            <p className={`mt-1 text-xs ${t.mutedText}`}>
               {winnerPlayer
                 ? winnerPlayer.id === myPlayerId
                   ? 'You finished 1st! Great round!'
@@ -653,7 +699,7 @@ export const GameTable: React.FC<GameTableProps> = ({
             </p>
 
             {/* Full Leaderboard: 1st through Last Loser */}
-            <div className="mt-5 max-h-64 overflow-y-auto bg-zinc-800/70 border border-zinc-700/70 rounded-2xl divide-y divide-zinc-700/60 text-left">
+            <div className={`mt-5 max-h-64 overflow-y-auto ${t.subPanel} rounded-2xl divide-y divide-current/10 text-left`}>
               {rankedPlayers.map((p, idx) => {
                 const rank = p.finishRank ?? idx + 1;
                 const isFirst = rank === 1;
@@ -662,24 +708,36 @@ export const GameTable: React.FC<GameTableProps> = ({
                   <div
                     key={p.id}
                     className={`px-4 py-2.5 flex items-center justify-between text-sm ${
-                      isFirst ? 'bg-amber-400/10' : isLoser ? 'bg-red-950/20' : ''
+                      isFirst
+                        ? 'bg-amber-400/15'
+                        : isLoser
+                          ? t.isLight
+                            ? 'bg-rose-50'
+                            : 'bg-rose-950/25'
+                          : ''
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`font-mono-num font-bold text-xs w-10 shrink-0 ${
                           isFirst
-                            ? 'text-amber-300'
+                            ? t.isLight
+                              ? 'text-amber-700'
+                              : 'text-amber-300'
                             : isLoser
-                              ? 'text-red-300'
-                              : 'text-emerald-300'
+                              ? t.isLight
+                                ? 'text-rose-700'
+                                : 'text-rose-300'
+                              : t.isLight
+                                ? 'text-emerald-700'
+                                : 'text-emerald-300'
                         }`}
                       >
                         {formatOrdinalRank(rank)}
                         {isFirst ? ' 🏆' : ''}
                       </span>
                       <PlayerAvatar avatarId={p.avatarId} size="xs" />
-                      <span className="font-semibold text-white truncate">
+                      <span className={`font-semibold ${t.headingText} truncate`}>
                         {p.name}
                         {p.id === myPlayerId ? ' (You)' : ''}
                       </span>
@@ -687,10 +745,14 @@ export const GameTable: React.FC<GameTableProps> = ({
                     <span
                       className={`font-mono-num text-xs shrink-0 ${
                         isFirst
-                          ? 'text-amber-300 font-bold'
+                          ? t.isLight
+                            ? 'text-amber-700 font-bold'
+                            : 'text-amber-300 font-bold'
                           : isLoser
-                            ? 'text-red-300 font-semibold'
-                            : 'text-zinc-300'
+                            ? t.isLight
+                              ? 'text-rose-700 font-semibold'
+                              : 'text-rose-300 font-semibold'
+                            : t.bodyText
                       }`}
                     >
                       {isLoser
@@ -709,21 +771,21 @@ export const GameTable: React.FC<GameTableProps> = ({
                 <button
                   type="button"
                   onClick={onReturnToLobby}
-                  className="min-h-[48px] rounded-2xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 font-semibold text-sm transition-colors cursor-pointer"
+                  className={`min-h-[48px] rounded-2xl ${t.neutralBtn} font-semibold text-sm transition-colors cursor-pointer`}
                 >
                   Lobby
                 </button>
                 <button
                   type="button"
                   onClick={onPlayAgain}
-                  className="min-h-[48px] rounded-2xl bg-[#F59E0B] hover:bg-amber-400 text-zinc-950 font-display font-bold text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className={`min-h-[48px] rounded-2xl ${t.primaryBtn} font-display text-sm flex items-center justify-center gap-1.5 cursor-pointer`}
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Play Again</span>
                 </button>
               </div>
             ) : (
-              <p className="mt-5 text-xs text-zinc-400">
+              <p className={`mt-5 text-xs ${t.mutedText}`}>
                 Waiting for Host to deal the next round...
               </p>
             )}

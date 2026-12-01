@@ -33,6 +33,7 @@ export interface HouseRules {
 }
 
 export type ConnectionMode = 'lan' | 'offline' | 'online';
+export type TableTheme = 'velvet' | 'emerald' | 'cream';
 export type GamePhase = 'lobby' | 'playing' | 'finished';
 export type ReactionEmoji = '😂' | '🔥' | '😭' | '😱' | '👏';
 

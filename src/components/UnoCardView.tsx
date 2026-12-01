@@ -19,28 +19,28 @@ const COLOR_STYLES: Record<
   { bg: string }
 > = {
   red: {
-    bg: 'bg-gradient-to-br from-red-500 to-red-700',
+    bg: 'bg-gradient-to-br from-rose-500 to-red-700',
   },
   blue: {
-    bg: 'bg-gradient-to-br from-blue-500 to-blue-700',
+    bg: 'bg-gradient-to-br from-sky-400 to-blue-700',
   },
   green: {
-    bg: 'bg-gradient-to-br from-emerald-500 to-green-700',
+    bg: 'bg-gradient-to-br from-emerald-400 to-green-700',
   },
   yellow: {
-    bg: 'bg-gradient-to-br from-amber-400 to-yellow-500',
+    bg: 'bg-gradient-to-br from-amber-400 to-orange-500',
   },
   wild: {
-    bg: 'bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950',
+    bg: 'bg-gradient-to-br from-zinc-800 via-neutral-900 to-black',
   },
 };
 
 const SIZE_CLASSES: Record<UnoCardSize, string> = {
   xxs: 'w-10 h-14 sm:w-12 sm:h-[68px] rounded-lg',
-  xs: 'w-11 h-16 sm:w-14 sm:h-20 rounded-lg',
+  xs: 'w-11 h-16 sm:w-14 sm:h-20 rounded-xl',
   sm: 'w-14 h-20 sm:w-16 sm:h-24 rounded-xl',
   md: 'w-[74px] h-[110px] sm:w-20 sm:h-[120px] rounded-xl',
-  lg: 'w-[84px] h-[124px] sm:w-28 sm:h-40 rounded-2xl',
+  lg: 'w-[84px] h-[124px] sm:w-28 sm:h-40 rounded-xl',
 };
 
 function getCornerLabel(value: UnoCard['value']): string {
@@ -70,6 +70,10 @@ function CenterSymbol({
   const isLarge = size === 'lg';
   const isExtraSmall = size === 'xxs';
   const isSmall = size === 'xs' || size === 'sm';
+  const isYellow = card.color === 'yellow';
+  const symbolInkClass = isYellow
+    ? 'text-zinc-950 [text-shadow:0_1px_0_rgba(255,255,255,0.65)]'
+    : 'text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]';
 
   if (card.value === 'wild') {
     return (
@@ -78,16 +82,16 @@ function CenterSymbol({
           isLarge
             ? 'w-12 h-12 sm:w-14 sm:h-14'
             : isExtraSmall
-              ? 'w-6 h-6'
+              ? 'w-5 h-5'
               : isSmall
                 ? 'w-7 h-7 sm:w-8 sm:h-8'
-                : 'w-11 h-11'
-        } rounded-full overflow-hidden border-2 border-white shadow-inner grid grid-cols-2 grid-rows-2 -rotate-12`}
+                : 'w-10 h-10'
+        } rounded-full overflow-hidden border-2 border-white/90 shadow-inner grid grid-cols-2 grid-rows-2 -rotate-12`}
       >
-        <div className="bg-red-500" />
-        <div className="bg-blue-500" />
+        <div className="bg-rose-500" />
+        <div className="bg-sky-400" />
         <div className="bg-amber-400" />
-        <div className="bg-emerald-500" />
+        <div className="bg-emerald-400" />
       </div>
     );
   }
@@ -104,16 +108,16 @@ function CenterSymbol({
       <div className="relative flex items-center justify-center w-full h-full">
         <div className="relative flex items-center justify-center">
           <span
-            className={`${cardW} rounded-[2px] bg-red-500 border border-white shadow -rotate-12 -translate-x-1.5 -translate-y-0.5`}
+            className={`${cardW} rounded-[2px] bg-rose-500 border border-white shadow -rotate-12 -translate-x-1.5 -translate-y-0.5`}
           />
           <span
-            className={`${cardW} rounded-[2px] bg-blue-500 border border-white shadow rotate-6 -translate-x-0.5 -translate-y-1`}
+            className={`${cardW} rounded-[2px] bg-sky-400 border border-white shadow rotate-6 -translate-x-0.5 -translate-y-1`}
           />
           <span
             className={`${cardW} rounded-[2px] bg-amber-400 border border-white shadow -rotate-6 translate-x-0.5 translate-y-0.5`}
           />
           <span
-            className={`${cardW} rounded-[2px] bg-emerald-500 border border-white shadow rotate-12 translate-x-1.5 translate-y-0`}
+            className={`${cardW} rounded-[2px] bg-emerald-400 border border-white shadow rotate-12 translate-x-1.5 translate-y-0`}
           />
         </div>
       </div>
@@ -129,7 +133,11 @@ function CenterSymbol({
           ? 'w-5 h-5 sm:w-6 sm:h-6'
           : 'w-9 h-9';
     return (
-      <svg viewBox="0 0 24 24" className={`${iconDim} text-white drop-shadow`} fill="none">
+      <svg
+        viewBox="0 0 24 24"
+        className={`${iconDim} ${isYellow ? 'text-zinc-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.6)]' : 'text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]'}`}
+        fill="none"
+      >
         <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="2.8" />
         <line x1="6.2" y1="17.8" x2="17.8" y2="6.2" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" />
       </svg>
@@ -145,7 +153,11 @@ function CenterSymbol({
           ? 'w-5 h-5 sm:w-6 sm:h-6'
           : 'w-9 h-9';
     return (
-      <svg viewBox="0 0 24 24" className={`${iconDim} text-white drop-shadow`} fill="none">
+      <svg
+        viewBox="0 0 24 24"
+        className={`${iconDim} ${isYellow ? 'text-zinc-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.6)]' : 'text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.45)]'}`}
+        fill="none"
+      >
         <path
           d="M7 10H18L14.5 6.5M17 14H6L9.5 17.5"
           stroke="currentColor"
@@ -166,7 +178,7 @@ function CenterSymbol({
           ? 'text-base sm:text-lg'
           : 'text-2xl';
     return (
-      <span className={`font-display font-black ${txtSize} text-white tracking-tight drop-shadow`}>
+      <span className={`font-display font-black ${txtSize} tracking-tight ${symbolInkClass}`}>
         +2
       </span>
     );
@@ -183,7 +195,7 @@ function CenterSymbol({
 
   return (
     <span
-      className={`font-display font-black ${numSize} text-white leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.4)] ${
+      className={`font-display font-black ${numSize} leading-none ${symbolInkClass} ${
         needsUnderline ? 'underline decoration-2 underline-offset-2' : ''
       }`}
     >
@@ -223,6 +235,13 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
   }, []);
 
   const sizeCls = SIZE_CLASSES[size];
+  const isCompact = size === 'xxs' || size === 'xs';
+  const depthShadow = isCompact
+    ? 'shadow-[0_3px_0_rgba(0,0,0,0.45),0_4px_10px_rgba(0,0,0,0.28)]'
+    : 'shadow-[0_5px_0_rgba(0,0,0,0.45),0_8px_16px_rgba(0,0,0,0.34)]';
+  const innerWhiteFrame = isCompact
+    ? 'ring-[1.5px] ring-inset ring-white/85'
+    : 'ring-2 ring-inset ring-white/85';
   const interactiveCls = onClick
     ? 'cursor-pointer active:scale-95 transition-transform duration-150'
     : '';
@@ -244,10 +263,11 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
               }
             : undefined
         }
-        className={`relative card-no-callout ${sizeCls} bg-slate-950 border-[3px] border-white/90 shadow-xl overflow-hidden flex items-center justify-center ${interactiveCls} ${className}`}
+        className={`relative card-no-callout ${sizeCls} bg-gradient-to-br from-zinc-800 via-neutral-900 to-black ${innerWhiteFrame} ${depthShadow} overflow-hidden flex items-center justify-center ${interactiveCls} ${className}`}
       >
-        <div className="absolute inset-1 rounded-lg bg-gradient-to-br from-slate-800 to-slate-950 border border-white/10" />
-        <div className="relative w-[82%] h-[58%] rounded-[999px] bg-gradient-to-br from-red-600 to-red-700 -rotate-24 flex items-center justify-center shadow-inner border border-amber-300/40">
+        {/* Subtle diagonal glossy sheen */}
+        <div className="absolute inset-0 bg-gradient-to-br from-white/20 via-transparent to-black/30 pointer-events-none" />
+        <div className="relative w-[80%] h-[58%] rounded-[999px] bg-gradient-to-br from-rose-500 to-red-700 -rotate-24 flex items-center justify-center shadow-inner border border-amber-300/60">
           <span
             className={`font-display font-black tracking-tight text-amber-300 drop-shadow-[0_2px_0_rgba(0,0,0,0.75)] ${
               size === 'lg' ? 'text-2xl' : size === 'xs' ? 'text-[10px]' : 'text-base'
@@ -262,14 +282,17 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
 
   const palette = COLOR_STYLES[card.color];
   const corner = getCornerLabel(card.value);
-  const isCompact = size === 'xxs' || size === 'xs';
+  const isYellow = card.color === 'yellow';
+  const isWild = card.color === 'wild';
   const cornerSize =
     size === 'lg'
       ? 'text-sm'
       : size === 'xxs' || size === 'xs'
         ? 'text-[10px]'
         : 'text-xs';
-  const borderClass = isCompact ? 'border-2' : 'border-[3px]';
+  const cornerColorClass = isYellow
+    ? 'text-zinc-950 [text-shadow:0_1px_0_rgba(255,255,255,0.65)]'
+    : 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]';
 
   const handlePointerDown: React.PointerEventHandler<HTMLButtonElement> = (e) => {
     if (!onLongPress) return;
@@ -316,36 +339,51 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
       onContextMenu={(e) => e.preventDefault()}
       disabled={!onClick && !onLongPress}
       aria-label={`${card.color} ${card.value}`}
-      className={`relative card-no-callout text-left ${sizeCls} ${palette.bg} ${borderClass} border-white shadow-lg overflow-hidden flex items-center justify-center transition-transform duration-150 ${
+      className={`relative card-no-callout text-left ${sizeCls} ${palette.bg} ${innerWhiteFrame} ${depthShadow} overflow-hidden flex items-center justify-center transition-transform duration-150 ${
         shaking ? 'animate-card-shake' : ''
       } ${
-        onClick ? 'cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70' : 'cursor-default'
+        onClick ? 'cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80' : 'cursor-default'
       } ${className}`}
     >
-      {/* Subtle inner card frame */}
-      <div
-        className={`absolute ${isCompact ? 'inset-0.5 rounded-[5px]' : 'inset-1 rounded-[7px]'} border border-white/25 pointer-events-none`}
-      />
+      {/* Subtle diagonal glossy top-left sheen */}
+      <div className="absolute inset-0 bg-gradient-to-br from-white/25 via-transparent to-black/25 pointer-events-none" />
 
       {/* Center tilted UNO oval */}
       <div
-        className={`relative w-[82%] h-[62%] rounded-[999px] ${isCompact ? 'border' : 'border-2'} border-white/80 bg-black/15 -rotate-24 flex items-center justify-center pointer-events-none`}
+        className={`relative w-[82%] h-[62%] rounded-[999px] ${isCompact ? 'border' : 'border-2'} border-white/85 ${
+          isWild
+            ? 'overflow-hidden bg-black/35'
+            : isYellow
+              ? 'bg-amber-200/30'
+              : 'bg-black/15'
+        } -rotate-24 flex items-center justify-center pointer-events-none`}
       >
-        <div className="rotate-24 flex items-center justify-center">
+        {isWild && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 grid grid-cols-2 grid-rows-2 opacity-25 pointer-events-none"
+          >
+            <div className="bg-rose-500" />
+            <div className="bg-sky-400" />
+            <div className="bg-amber-400" />
+            <div className="bg-emerald-400" />
+          </div>
+        )}
+        <div className="relative z-10 rotate-24 flex items-center justify-center">
           <CenterSymbol card={card} size={size} />
         </div>
       </div>
 
       {/* Top-left corner index */}
       <span
-        className={`absolute ${isCompact ? 'top-0.5 left-1' : 'top-1 left-1.5'} font-display font-black ${cornerSize} text-white leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] pointer-events-none`}
+        className={`absolute ${isCompact ? 'top-1 left-1.5' : 'top-1.5 left-2'} font-display font-black ${cornerSize} ${cornerColorClass} leading-none pointer-events-none`}
       >
         {corner}
       </span>
 
       {/* Bottom-right corner index */}
       <span
-        className={`absolute ${isCompact ? 'bottom-0.5 right-1' : 'bottom-1 right-1.5'} font-display font-black ${cornerSize} text-white leading-none rotate-180 drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] pointer-events-none`}
+        className={`absolute ${isCompact ? 'bottom-1 right-1.5' : 'bottom-1.5 right-2'} font-display font-black ${cornerSize} ${cornerColorClass} leading-none rotate-180 pointer-events-none`}
       >
         {corner}
       </span>
@@ -356,11 +394,11 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
           title={`Active color: ${activeWildColor}`}
           className={`absolute top-1.5 right-1.5 w-3.5 h-3.5 rounded-full border-2 border-white shadow ${
             activeWildColor === 'red'
-              ? 'bg-red-500'
+              ? 'bg-rose-500'
               : activeWildColor === 'blue'
-                ? 'bg-blue-500'
+                ? 'bg-sky-400'
                 : activeWildColor === 'green'
-                  ? 'bg-emerald-500'
+                  ? 'bg-emerald-400'
                   : 'bg-amber-400'
           }`}
         />
