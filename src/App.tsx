@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ConnectionMode, TableTheme } from './types/uno';
+import type { ConnectionMode } from './types/uno';
 import type { AvatarId } from './data/avatars';
 import { useUnoSession } from './hooks/useUnoSession';
 import { soundEngine } from './utils/soundEngine';
@@ -8,13 +8,10 @@ import {
   getActiveRoom,
   getSavedAvatarId,
   getSavedPlayerName,
-  getSavedTheme,
   saveAvatarId,
   savePlayerName,
-  saveTheme,
   type ActiveRoomSession,
 } from './utils/storage';
-import { getNextTheme, THEME_TOKENS } from './utils/theme';
 import { HomeScreen } from './components/HomeScreen';
 import { LobbyScreen } from './components/LobbyScreen';
 import { GameTable } from './components/GameTable';
@@ -32,22 +29,11 @@ export default function App() {
   });
   const [playerName, setPlayerName] = useState<string>(() => getSavedPlayerName() || 'Player');
   const [avatarId, setAvatarId] = useState<AvatarId>(() => getSavedAvatarId());
-  const [theme, setTheme] = useState<TableTheme>(() => getSavedTheme());
   const [mode, setMode] = useState<ConnectionMode>('lan');
   const [muted, setMuted] = useState<boolean>(() => soundEngine.isMuted());
   const [savedRoom, setSavedRoom] = useState<ActiveRoomSession | null>(() => getActiveRoom());
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [localToast, setLocalToast] = useState<string | null>(null);
-
-  const t = THEME_TOKENS[theme];
-
-  useEffect(() => {
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', t.metaColor);
-    }
-    document.body.style.backgroundColor = t.metaColor;
-  }, [t.metaColor]);
 
   useEffect(() => {
     if (!localToast) return;
@@ -147,14 +133,6 @@ export default function App() {
     [gameState, updateAvatarInLobby]
   );
 
-  const handleCycleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = getNextTheme(prev);
-      saveTheme(next);
-      return next;
-    });
-  }, []);
-
   const handleToggleMute = useCallback(() => {
     const next = !muted;
     soundEngine.setMuted(next);
@@ -202,8 +180,6 @@ export default function App() {
           onChangeName={handleNameChange}
           avatarId={avatarId}
           onChangeAvatar={handleAvatarChange}
-          theme={theme}
-          onCycleTheme={handleCycleTheme}
           mode={mode}
           onChangeMode={setMode}
           status={status}
@@ -237,10 +213,8 @@ export default function App() {
           myPlayerId={myPlayerId}
           playerName={playerName}
           isHost={role === 'host'}
-          theme={theme}
           muted={muted}
           offlineSlot={offlineSlot}
-          onCycleTheme={handleCycleTheme}
           onToggleMute={handleToggleMute}
           onChangeName={handleNameChange}
           onUpdateRules={updateHouseRules}
@@ -261,9 +235,7 @@ export default function App() {
           reactions={reactions}
           isHost={role === 'host'}
           isReconnecting={status === 'reconnecting'}
-          theme={theme}
           muted={muted}
-          onCycleTheme={handleCycleTheme}
           onToggleMute={handleToggleMute}
           onPlayCard={playCard}
           onPlayMultiCards={playMultiCards}
@@ -283,7 +255,7 @@ export default function App() {
       {/* Non-blocking Toast Alert */}
       {(toastMsg || localToast) && (
         <div
-          className={`fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl ${t.modalCard} border border-amber-400/50 ${t.isLight ? 'text-amber-800' : 'text-amber-200'} text-xs font-semibold shadow-2xl pointer-events-none`}
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-[#16080C]/95 border border-amber-400/60 text-amber-200 text-xs font-semibold shadow-2xl backdrop-blur-md pointer-events-none"
         >
           {localToast || toastMsg}
         </div>
@@ -291,12 +263,12 @@ export default function App() {
 
       {/* Leave Active Match Confirmation Modal */}
       {confirmLeaveOpen && (
-        <div className={`fixed inset-0 z-[70] ${t.modalBackdrop} flex items-center justify-center p-4`}>
-          <div className={`w-full max-w-xs ${t.modalCard} rounded-3xl p-5 text-center`}>
-            <h3 className={`font-display font-bold text-lg ${t.headingText}`}>
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-xs bg-[#16080C]/95 border border-red-500/30 border-t-red-400/40 shadow-[0_12px_40px_rgba(0,0,0,0.85)] backdrop-blur-md rounded-3xl p-5 text-center">
+            <h3 className="font-display font-bold text-lg text-white">
               Leave active match?
             </h3>
-            <p className={`mt-1.5 text-xs ${t.mutedText} leading-relaxed`}>
+            <p className="mt-1.5 text-xs text-rose-200/70 leading-relaxed">
               {role === 'host'
                 ? 'As Host, leaving will end the current table for connected players.'
                 : 'You can rejoin quickly using the same room code and name if needed.'}
@@ -305,14 +277,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setConfirmLeaveOpen(false)}
-                className={`min-h-[44px] rounded-xl ${t.neutralBtn} text-xs font-semibold cursor-pointer`}
+                className="min-h-[44px] rounded-xl bg-[#240C12] hover:bg-[#2F1018] text-rose-100 border border-red-500/35 border-b-4 border-b-red-950/80 active:border-b-0 active:translate-y-0.5 text-xs font-semibold cursor-pointer transition-all"
               >
                 Stay
               </button>
               <button
                 type="button"
                 onClick={handleConfirmedLeave}
-                className="min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-500 border-b-4 border-rose-800 active:border-b-0 active:translate-y-0.5 text-white text-xs font-bold cursor-pointer transition-all"
+                className="min-h-[44px] rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:to-rose-600 text-white font-bold text-xs border-b-4 border-red-950 active:border-b-0 active:translate-y-0.5 shadow-lg shadow-red-600/30 cursor-pointer transition-all"
               >
                 Leave Table
               </button>

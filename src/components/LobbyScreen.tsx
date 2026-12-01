@@ -8,24 +8,23 @@ import {
   UserX,
   Plus,
   Layers,
+  Repeat,
   Volume2,
   VolumeX,
+  BookOpen,
 } from 'lucide-react';
-import type { HouseRules, PublicGameState, TableTheme } from '../types/uno';
+import type { HouseRules, PublicGameState } from '../types/uno';
 import type { OfflinePendingSlot } from '../hooks/useUnoSession';
-import { THEME_TOKENS } from '../utils/theme';
 import { PlayerAvatar } from './PlayerAvatar';
-import { ThemeSwitchButton } from './ThemeSwitchButton';
+import { RulesModal } from './RulesModal';
 
 interface LobbyScreenProps {
   gameState: PublicGameState;
   myPlayerId: string | null;
   playerName: string;
   isHost: boolean;
-  theme: TableTheme;
   muted: boolean;
   offlineSlot: OfflinePendingSlot | null;
-  onCycleTheme: () => void;
   onToggleMute: () => void;
   onChangeName: (name: string) => void;
   onUpdateRules: (patch: Partial<HouseRules>) => void;
@@ -41,10 +40,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   myPlayerId,
   playerName,
   isHost,
-  theme,
   muted,
   offlineSlot,
-  onCycleTheme,
   onToggleMute,
   onChangeName,
   onUpdateRules,
@@ -58,8 +55,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedOffer, setCopiedOffer] = useState(false);
   const [answerInput, setAnswerInput] = useState('');
-
-  const t = THEME_TOKENS[theme];
+  const [showRules, setShowRules] = useState(false);
 
   const joinUrl =
     typeof window !== 'undefined'
@@ -97,51 +93,58 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
     }
   };
 
-  const totalCards = gameState.deckCount * 108;
+  const isFlipMode = gameState.rules.gameMode === 'flip';
+  const totalCards = gameState.deckCount * (isFlipMode ? 112 : 108);
   const canStart = isHost && gameState.players.length >= 2;
   const isOnline = gameState.mode === 'online';
 
   return (
-    <div
-      data-theme={theme}
-      className="min-h-[100dvh] table-felt flex flex-col px-4 py-4 sm:px-8 sm:py-6"
-    >
+    <div className="min-h-[100dvh] table-felt flex flex-col px-4 py-4 sm:px-8 sm:py-6">
       {/* Top Bar */}
-      <header className="w-full max-w-5xl mx-auto flex items-center justify-between gap-3 pb-4 border-b border-current/10">
+      <header className="w-full max-w-5xl mx-auto flex items-center justify-between gap-3 pb-4 border-b border-red-500/20">
         <button
           type="button"
           onClick={onLeave}
-          className={`min-h-[44px] px-3.5 rounded-xl ${t.iconBtn} text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer`}
+          className="min-h-[44px] px-3.5 rounded-xl bg-[#1E090F] hover:bg-[#2A0E15] border border-red-500/30 text-rose-200 text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
         >
-          <LogOut className={`w-4 h-4 ${t.mutedText}`} />
+          <LogOut className="w-4 h-4 text-rose-300/70" />
           <span>Leave</span>
         </button>
 
         <div className="text-center min-w-0">
-          <p className={`text-xs ${t.mutedText}`}>
+          <p className="text-xs text-rose-200/60">
             {isOnline
               ? 'Online Room'
               : gameState.mode === 'lan'
                 ? 'Fast LAN Table'
                 : 'Pure Offline Hotspot'}
           </p>
-          <p className={`font-mono-num font-bold text-base sm:text-lg ${t.headingText} tracking-wider truncate`}>
+          <p className="font-mono-num font-bold text-base sm:text-lg text-[#FBBF24] tracking-wider truncate">
             PIN {gameState.roomPin}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <ThemeSwitchButton theme={theme} onCycleTheme={onCycleTheme} />
+          <button
+            type="button"
+            onClick={() => setShowRules(true)}
+            className="min-h-[44px] px-3.5 rounded-xl bg-[#1E090F] hover:bg-[#2A0E15] border border-red-500/30 text-rose-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+            aria-label="View game rules"
+          >
+            <BookOpen className="w-4 h-4 text-[#FBBF24]" />
+            <span>Rules</span>
+          </button>
+
           <button
             type="button"
             onClick={onToggleMute}
-            className={`min-h-[44px] min-w-[44px] rounded-xl ${t.iconBtn} flex items-center justify-center transition-colors cursor-pointer`}
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-[#1E090F] hover:bg-[#2A0E15] border border-red-500/30 text-rose-200 flex items-center justify-center transition-colors cursor-pointer"
             aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
           >
             {muted ? (
-              <VolumeX className={`w-4 h-4 ${t.mutedText}`} />
+              <VolumeX className="w-4 h-4 text-rose-300/70" />
             ) : (
-              <Volume2 className="w-4 h-4 text-[#F59E0B]" />
+              <Volume2 className="w-4 h-4 text-[#FBBF24]" />
             )}
           </button>
         </div>
@@ -153,8 +156,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         <div className="lg:col-span-5 space-y-5">
           {/* Invite Card (LAN PIN, Online 8-digit PIN, or Offline Hotspot Pairing) */}
           {gameState.mode === 'lan' || isOnline ? (
-            <section className={`${t.panel} rounded-3xl p-5 text-center`}>
-              <p className={`text-xs font-medium ${t.mutedText}`}>
+            <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5 text-center">
+              <p className="text-xs font-medium text-rose-200/70">
                 {isOnline ? '8-Digit Online PIN' : 'Room PIN'}
               </p>
               <div
@@ -162,11 +165,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   isOnline
                     ? 'text-3xl sm:text-4xl tracking-[0.14em]'
                     : 'text-5xl tracking-[0.2em]'
-                } text-[#F59E0B]`}
+                } text-[#FBBF24]`}
               >
                 {gameState.roomPin}
               </div>
-              <p className={`mt-2 text-xs ${t.mutedText}`}>
+              <p className="mt-2 text-xs text-rose-200/70">
                 {isOnline
                   ? 'Friends anywhere enter this 8-digit Online PIN to join'
                   : 'Friends on the same Wi-Fi or Hotspot enter this 4-digit PIN to join'}
@@ -177,7 +180,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyPin}
-                    className={`w-full min-h-[44px] px-3 rounded-xl ${t.primaryBtn} text-xs flex items-center justify-center gap-2 cursor-pointer`}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:to-rose-600 text-white font-bold border-b-4 border-red-950 shadow-lg shadow-red-600/30 active:border-b-0 active:translate-y-0.5 text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
                     {copiedPin ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                     <span>{copiedPin ? 'PIN Copied!' : 'Copy PIN'}</span>
@@ -187,7 +190,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyInvite}
-                  className={`w-full min-h-[44px] px-3 rounded-xl ${t.neutralBtn} text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer`}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[#240C12] hover:bg-[#2F1018] text-rose-100 border border-red-500/35 border-b-4 border-b-red-950/80 active:border-b-0 active:translate-y-0.5 text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
                   {copiedLink ? <Check className="w-4 h-4 text-[#10B981]" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedLink ? 'Link Copied!' : 'Copy Invite Link'}</span>
@@ -196,20 +199,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </section>
           ) : (
             isHost && (
-              <section className={`${t.panel} rounded-3xl p-5 space-y-4`}>
+              <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h2 className={`font-display font-bold text-base ${t.headingText}`}>
+                    <h2 className="font-display font-bold text-base text-white">
                       Offline Hotspot Pairing
                     </h2>
-                    <p className={`text-xs ${t.mutedText}`}>
+                    <p className="text-xs text-rose-200/70">
                       Pair each friend directly without internet
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={onCreateOfflineOffer}
-                    className={`min-h-[42px] px-3.5 rounded-xl ${t.primaryBtn} text-xs flex items-center gap-1.5 whitespace-nowrap cursor-pointer`}
+                    className="min-h-[42px] px-3.5 rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:to-rose-600 text-white font-bold text-xs border-b-4 border-red-950 active:border-b-0 active:translate-y-0.5 shadow-md shadow-red-600/30 flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-all"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Add Player</span>
@@ -217,14 +220,14 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 </div>
 
                 {offlineSlot && offlineSlot.status !== 'connected' && (
-                  <div className={`rounded-2xl ${t.subPanel} p-4 space-y-3`}>
+                  <div className="rounded-2xl bg-[#100407]/80 border border-red-500/20 p-4 space-y-3">
                     {offlineSlot.status === 'gathering' ? (
-                      <p className={`text-xs ${t.bodyText} text-center py-4`}>
+                      <p className="text-xs text-rose-100 text-center py-4">
                         Creating Table Pass...
                       </p>
                     ) : (
                       <>
-                        <p className={`text-xs font-semibold ${t.accentText}`}>
+                        <p className="text-xs font-semibold text-[#FBBF24]">
                           1. Copy &amp; send this Table Pass code to your friend
                         </p>
                         <textarea
@@ -232,19 +235,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                           rows={3}
                           value={offlineSlot.offerToken}
                           onClick={(e) => e.currentTarget.select()}
-                          className={`w-full p-2.5 rounded-xl ${t.input} text-[11px] font-mono-num resize-none`}
+                          className="w-full p-2.5 rounded-xl bg-[#0C0305] border border-red-500/30 text-white text-[11px] font-mono-num resize-none focus:outline-none focus:border-red-500"
                           aria-label="Table Pass code"
                         />
                         <button
                           type="button"
                           onClick={handleCopyOffer}
-                          className={`w-full min-h-[40px] px-3 rounded-xl ${t.neutralBtn} text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer`}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-[#240C12] hover:bg-[#2F1018] text-rose-100 border border-red-500/35 border-b-4 border-b-red-950/80 active:border-b-0 active:translate-y-0.5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-all"
                         >
                           {copiedOffer ? <Check className="w-4 h-4 text-[#10B981]" /> : <Copy className="w-4 h-4" />}
                           <span>{copiedOffer ? 'Table Pass Copied!' : 'Copy Table Pass'}</span>
                         </button>
 
-                        <div className="pt-2 border-t border-current/10 space-y-2">
+                        <div className="pt-2 border-t border-red-500/20 space-y-2">
                           <p className="text-xs font-semibold text-sky-400">
                             2. Paste friend&apos;s Reply Pass code
                           </p>
@@ -254,7 +257,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                             onChange={(e) => setAnswerInput(e.target.value)}
                             placeholder="Paste Reply Pass code..."
                             aria-label="Friend Reply Pass code"
-                            className={`w-full min-h-[42px] px-3 rounded-xl ${t.input} text-xs font-mono-num placeholder:font-sans`}
+                            className="w-full min-h-[42px] px-3 rounded-xl bg-[#0C0305] border border-red-500/30 text-white placeholder-rose-300/40 text-xs font-mono-num placeholder:font-sans focus:outline-none focus:border-red-500"
                           />
                           <button
                             type="button"
@@ -263,7 +266,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                               onAcceptOfflineAnswer(answerInput);
                               setAnswerInput('');
                             }}
-                            className={`w-full min-h-[44px] rounded-xl ${t.secondaryBtn} disabled:opacity-50 text-xs cursor-pointer`}
+                            className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:to-rose-600 text-white font-bold text-xs border-b-4 border-red-950 active:border-b-0 active:translate-y-0.5 shadow-md shadow-red-600/30 disabled:opacity-50 transition-all cursor-pointer"
                           >
                             Connect Player
                           </button>
@@ -277,8 +280,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           )}
 
           {/* Editable Name in Lobby */}
-          <section className={`${t.panel} rounded-3xl p-5`}>
-            <label htmlFor="lobby-name" className={`block text-xs font-semibold ${t.bodyText} mb-2`}>
+          <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5">
+            <label htmlFor="lobby-name" className="block text-xs font-semibold text-rose-100 mb-2">
               Edit Your Name
             </label>
             <input
@@ -288,7 +291,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               value={playerName}
               onChange={(e) => onChangeName(e.target.value)}
               placeholder="Your display name"
-              className={`w-full min-h-[44px] px-4 rounded-xl ${t.input} text-sm font-medium`}
+              className="w-full min-h-[44px] px-4 rounded-xl bg-[#100407] border border-red-500/30 text-white placeholder-rose-300/40 text-sm font-medium focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
             />
           </section>
         </div>
@@ -296,17 +299,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         {/* Right Column: Live Roster & House Rules */}
         <div className="lg:col-span-7 space-y-5">
           {/* Live Roster */}
-          <section className={`${t.panel} rounded-3xl p-5`}>
+          <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-              <h2 className={`font-display font-bold text-lg ${t.headingText}`}>
+              <h2 className="font-display font-bold text-lg text-white">
                 Players at Table ({gameState.players.length})
               </h2>
-              <span className={`text-xs ${t.mutedText} tabular-nums`}>
+              <span className="text-xs text-rose-200/70 tabular-nums">
                 {gameState.deckCount} {gameState.deckCount === 1 ? 'Deck' : 'Decks'} · {totalCards} Cards
               </span>
             </div>
 
-            <div className="divide-y divide-current/10">
+            <div className="divide-y divide-red-500/15">
               {gameState.players.map((p) => {
                 const isMe = p.id === myPlayerId;
                 return (
@@ -315,20 +318,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <PlayerAvatar avatarId={p.avatarId} size="md" className="ring-1 ring-white/20" />
+                      <PlayerAvatar avatarId={p.avatarId} size="md" className="ring-2 ring-red-500/50" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className={`font-semibold text-sm ${t.headingText} truncate`}>
+                          <span className="font-semibold text-sm text-white truncate">
                             {p.name}
                           </span>
                           {p.isHost && (
                             <Crown
-                              className="w-4 h-4 text-[#F59E0B] shrink-0"
+                              className="w-4 h-4 text-[#FBBF24] shrink-0"
                               aria-label="Host"
                             />
                           )}
                         </div>
-                        <p className={`text-xs ${t.mutedText}`}>
+                        <p className="text-xs text-rose-200/60">
                           {p.isHost ? 'Host' : 'Player'}
                           {isMe ? ' · You' : ''}
                           {!p.connected ? ' · Reconnecting' : ''}
@@ -340,7 +343,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => onKickPlayer(p.id)}
-                        className={`min-h-[40px] px-3 rounded-xl ${t.neutralBtn} hover:border-rose-500/50 hover:text-rose-400 text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer`}
+                        className="min-h-[40px] px-3 rounded-xl bg-[#240C12] hover:bg-rose-950/70 border border-red-500/35 text-rose-300 hover:text-rose-100 text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
                         aria-label={`Kick ${p.name}`}
                       >
                         <UserX className="w-3.5 h-3.5" />
@@ -354,23 +357,66 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </section>
 
           {/* Host House Rules */}
-          <section className={`${t.panel} rounded-3xl p-5 space-y-4`}>
+          <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className={`font-display font-bold text-lg ${t.headingText}`}>House Rules</h2>
+              <h2 className="font-display font-bold text-lg text-white">House Rules</h2>
               {!isHost && (
-                <span className={`text-xs ${t.mutedText}`}>Controlled by Host</span>
+                <span className="text-xs text-rose-200/60">Controlled by Host</span>
               )}
             </div>
 
-            {/* Stacking Toggle */}
-            <div className="flex items-center justify-between gap-4 py-1">
+            {/* Game Mode Selector: Normal UNO vs UNO Flip */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
               <div className="flex items-start gap-3">
-                <Layers className="w-4 h-4 text-[#F59E0B] mt-0.5 shrink-0" />
+                <Repeat className="w-4 h-4 text-[#FBBF24] mt-0.5 shrink-0" />
                 <div>
-                  <p className={`text-sm font-semibold ${t.headingText}`}>
-                    Stacking (+2 on +2, +4 on +4)
+                  <p className="text-sm font-semibold text-white">Game Mode</p>
+                  <p className="text-xs text-rose-200/70">
+                    {isFlipMode
+                      ? 'Dual-sided Light & Dark deck with Flip cards'
+                      : 'Classic 108-card multiplayer rules'}
                   </p>
-                  <p className={`text-xs ${t.mutedText}`}>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#100407] border border-red-500/20 rounded-xl shrink-0">
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onUpdateRules({ gameMode: 'normal' })}
+                  className={`min-h-[38px] px-3 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                    !isFlipMode
+                      ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                      : 'text-rose-300/70 hover:text-white'
+                  } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
+                >
+                  Normal UNO
+                </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onUpdateRules({ gameMode: 'flip' })}
+                  className={`min-h-[38px] px-3 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                    isFlipMode
+                      ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                      : 'text-rose-300/70 hover:text-white'
+                  } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
+                >
+                  UNO Flip
+                </button>
+              </div>
+            </div>
+
+            {/* Stacking Toggle */}
+            <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
+              <div className="flex items-start gap-3">
+                <Layers className="w-4 h-4 text-[#FBBF24] mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    {isFlipMode
+                      ? 'Stacking (+1, Wild +2, +5)'
+                      : 'Stacking (+2 on +2, +4 on +4)'}
+                  </p>
+                  <p className="text-xs text-rose-200/70">
                     Pass the penalty to the next player by stacking matching draw cards
                   </p>
                 </div>
@@ -384,8 +430,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 aria-pressed={gameState.rules.stackDrawCards}
                 className={`min-h-[40px] min-w-[64px] px-3 rounded-xl text-xs font-bold transition-colors shrink-0 ${
                   gameState.rules.stackDrawCards
-                    ? 'bg-[#10B981] text-zinc-950'
-                    : t.toggleOff
+                    ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                    : 'bg-[#240C12] border border-red-500/30 text-rose-300/60'
                 } ${!isHost ? 'opacity-80 cursor-default' : 'cursor-pointer'}`}
               >
                 {gameState.rules.stackDrawCards ? 'ON' : 'OFF'}
@@ -393,25 +439,25 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
 
             {/* Strict 1-Card Draw Rule Info */}
-            <div className="flex items-center justify-between gap-4 py-1 border-t border-current/10 pt-3">
+            <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
               <div>
-                <p className={`text-sm font-semibold ${t.headingText}`}>Draw Limit</p>
-                <p className={`text-xs ${t.mutedText}`}>
+                <p className="text-sm font-semibold text-white">Draw Limit</p>
+                <p className="text-xs text-rose-200/70">
                   Draw 1 card per turn, then play a valid card or tap Pass Turn
                 </p>
               </div>
-              <span className={`px-2.5 py-1 rounded-lg ${t.subPanel} text-xs font-semibold ${t.bodyText} shrink-0`}>
+              <span className="px-2.5 py-1 rounded-lg bg-[#100407]/80 border border-red-500/20 text-xs font-semibold text-rose-100 shrink-0">
                 1 Card
               </span>
             </div>
 
             {/* Starting Cards Selector */}
-            <div className="flex items-center justify-between gap-4 border-t border-current/10 pt-3">
+            <div className="flex items-center justify-between gap-4 border-t border-red-500/15 pt-3">
               <div>
-                <p className={`text-sm font-semibold ${t.headingText}`}>Starting Cards</p>
-                <p className={`text-xs ${t.mutedText}`}>Cards dealt to each player</p>
+                <p className="text-sm font-semibold text-white">Starting Cards</p>
+                <p className="text-xs text-rose-200/70">Cards dealt to each player</p>
               </div>
-              <div className={`flex items-center gap-1.5 p-1 ${t.tabTrack} rounded-xl`}>
+              <div className="flex items-center gap-1.5 p-1 bg-[#100407] border border-red-500/20 rounded-xl">
                 {([5, 7, 10] as const).map((count) => (
                   <button
                     key={count}
@@ -420,8 +466,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                     onClick={() => onUpdateRules({ startingCards: count })}
                     className={`min-h-[36px] min-w-[42px] px-2.5 rounded-lg font-mono-num text-xs font-bold transition-colors ${
                       gameState.rules.startingCards === count
-                        ? 'bg-[#F59E0B] text-zinc-950'
-                        : t.tabInactive
+                        ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                        : 'text-rose-300/70 hover:text-white'
                     } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
                   >
                     {count}
@@ -439,9 +485,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               onClick={onStartGame}
               className={`w-full min-h-[54px] px-6 rounded-2xl ${
                 canStart
-                  ? `${t.emeraldBtn} cursor-pointer`
-                  : `${t.subPanel} ${t.mutedText} cursor-default`
-              } font-display font-extrabold text-base flex items-center justify-center gap-2`}
+                  ? 'bg-gradient-to-r from-red-600 via-rose-600 to-red-700 hover:from-red-500 hover:to-rose-600 text-white font-display font-extrabold text-base border-b-4 border-red-950 active:border-b-0 active:translate-y-0.5 shadow-xl shadow-red-600/40 cursor-pointer'
+                  : 'bg-[#16080C]/80 border border-red-500/20 text-rose-200/50 font-display font-bold text-sm cursor-default'
+              } flex items-center justify-center gap-2 transition-all`}
             >
               <Play className="w-5 h-5 fill-current" />
               <span>
@@ -451,12 +497,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </span>
             </button>
           ) : (
-            <div className={`w-full min-h-[54px] px-6 rounded-2xl ${t.panel} ${t.bodyText} text-sm font-medium flex items-center justify-center`}>
+            <div className="w-full min-h-[54px] px-6 rounded-2xl bg-[#16080C]/90 border border-red-500/25 text-rose-100 text-sm font-medium flex items-center justify-center backdrop-blur-md">
               Waiting for Host to start the match...
             </div>
           )}
         </div>
       </main>
+
+      {/* Dedicated letsplayuno Rules Modal */}
+      <RulesModal isOpen={showRules} onClose={() => setShowRules(false)} />
     </div>
   );
 };

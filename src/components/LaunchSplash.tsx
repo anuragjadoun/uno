@@ -70,14 +70,14 @@ export const LaunchSplash: React.FC<LaunchSplashProps> = ({ onComplete }) => {
       initial={{ opacity: 1, scale: 1 }}
       animate={exiting ? { opacity: 0, scale: 1.03 } : { opacity: 1, scale: 1 }}
       transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-      className={`fixed inset-0 z-50 bg-[#09090B] flex flex-col items-center justify-center px-6 select-none ${
+      className={`fixed inset-0 z-50 bg-[#0A0406] flex flex-col items-center justify-center px-6 select-none ${
         exiting ? 'pointer-events-none' : 'cursor-pointer'
       }`}
     >
-      {/* Subtle Velvet Radial Glow */}
+      {/* Subtle Crimson Velvet Radial Glow */}
       <div
         aria-hidden="true"
-        className="absolute w-72 h-72 rounded-full bg-radial from-amber-500/12 via-red-500/6 to-transparent blur-2xl pointer-events-none"
+        className="absolute w-72 h-72 rounded-full bg-radial from-red-600/18 via-rose-600/8 to-transparent blur-2xl pointer-events-none"
       />
 
       {/* Animated 4-Blade UNO Spiral Vortex */}

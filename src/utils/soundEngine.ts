@@ -58,6 +58,9 @@ class SoundEngine {
       case 'special':
         this.playSpecialChime();
         break;
+      case 'flip':
+        this.playFlipSwoosh();
+        break;
       case 'uno':
         this.playUnoHorn();
         break;
@@ -276,6 +279,58 @@ class SoundEngine {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.1);
+  }
+
+  playFlipSwoosh(): void {
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Crisp filtered noise swoosh
+    const dur = 0.24;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const env = Math.sin((i / bufferSize) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(600, now);
+    filter.frequency.exponentialRampToValueAtTime(2800, now + dur * 0.7);
+    filter.frequency.exponentialRampToValueAtTime(1100, now + dur);
+    filter.Q.value = 1.8;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+
+    // Rising dual chime for deck polarity shift
+    const chimeFreqs = [440, 659.25];
+    chimeFreqs.forEach((f, idx) => {
+      const t = now + 0.06 + idx * 0.065;
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      oscGain.gain.setValueAtTime(0.11, t);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(oscGain);
+      oscGain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
   }
 }
 

@@ -12,8 +12,8 @@
   #root {
     height: 100%;
     font-family: var(--font-sans);
-    background-color: #160E29;
-    color: #F4F4F5;
+    background-color: #0A0406;
+    color: #FFF1F2;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -28,43 +28,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Tactile Card-Table Felt Surfaces (Micro-dot felt texture + ambient top spotlight glow) */
+/* Deep Wine-Obsidian Tabletop Background (Crimson Velvet & Obsidian) */
 .table-felt {
-  background-color: #160E29;
+  background-color: #0A0406;
   background-image:
-    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-    radial-gradient(circle at 50% 0%, rgba(168, 85, 247, 0.22) 0%, rgba(22, 14, 41, 0.25) 45%, transparent 72%),
-    linear-gradient(180deg, #160E29 0%, #0A0812 100%);
-  background-size: 16px 16px, 100% 100%, 100% 100%;
-  transition: background-color 260ms ease, color 260ms ease;
-}
-
-.table-felt[data-theme="velvet"] {
-  background-color: #160E29;
-  background-image:
-    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-    radial-gradient(circle at 50% 0%, rgba(168, 85, 247, 0.24) 0%, rgba(22, 14, 41, 0.25) 45%, transparent 72%),
-    linear-gradient(180deg, #160E29 0%, #0A0812 100%);
-  background-size: 16px 16px, 100% 100%, 100% 100%;
-}
-
-.table-felt[data-theme="emerald"] {
-  background-color: #072A20;
-  background-image:
-    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
-    radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.24) 0%, rgba(7, 42, 32, 0.2) 48%, transparent 74%),
-    linear-gradient(180deg, #072A20 0%, #041712 100%);
-  background-size: 16px 16px, 100% 100%, 100% 100%;
-}
-
-.table-felt[data-theme="cream"] {
-  background-color: #F6F2E9;
-  color: #18181B;
-  background-image:
-    radial-gradient(rgba(24, 24, 27, 0.065) 1px, transparent 1px),
-    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.85) 0%, rgba(246, 242, 233, 0.2) 52%, transparent 76%),
-    linear-gradient(180deg, #FAF7F0 0%, #EFE9DC 100%);
-  background-size: 16px 16px, 100% 100%, 100% 100%;
+    radial-gradient(rgba(239, 68, 68, 0.08) 1px, transparent 1px),
+    radial-gradient(circle at 50% 0%, #1F070C 0%, #0A0406 75%);
+  background-size: 16px 16px, 100% 100%;
 }
 
 /* Hide scrollbars cleanly on mobile card hand & player strip while preserving touch scrolling */
@@ -86,6 +56,19 @@
 
 .animate-card-shake {
   animation: card-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes card-flip-3d {
+  0% {
+    transform: perspective(900px) rotateY(90deg) scale(0.92);
+  }
+  100% {
+    transform: perspective(900px) rotateY(0deg) scale(1);
+  }
+}
+
+.animate-card-flip {
+  animation: card-flip-3d 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .card-no-callout {

@@ -1,4 +1,4 @@
-import type { ConnectionMode, TableTheme } from '../types/uno';
+import type { ConnectionMode } from '../types/uno';
 import { AVATAR_IDS, isValidAvatarId, type AvatarId } from '../data/avatars';
 import { cryptoRandomInt, generateId } from './unoEngine';
 
@@ -8,7 +8,6 @@ const KEYS = {
   AVATAR_ID: 'uno_lan_avatar_id',
   ACTIVE_ROOM: 'uno_lan_active_room',
   HOST_SNAPSHOT: 'uno_lan_host_snapshot',
-  TABLE_THEME: 'uno_table_theme',
 };
 
 export interface ActiveRoomSession {
@@ -117,24 +116,6 @@ export function loadHostSnapshot(): string | null {
 export function clearHostSnapshot(): void {
   try {
     localStorage.removeItem(KEYS.HOST_SNAPSHOT);
-  } catch {
-    // ignore
-  }
-}
-
-export function getSavedTheme(): TableTheme {
-  try {
-    const raw = localStorage.getItem(KEYS.TABLE_THEME);
-    if (raw === 'velvet' || raw === 'emerald' || raw === 'cream') return raw;
-    return 'velvet';
-  } catch {
-    return 'velvet';
-  }
-}
-
-export function saveTheme(theme: TableTheme): void {
-  try {
-    localStorage.setItem(KEYS.TABLE_THEME, theme);
   } catch {
     // ignore
   }

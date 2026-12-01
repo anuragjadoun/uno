@@ -1,15 +1,22 @@
 import type {
   CardColor,
+  CardFace,
   CardValue,
   ConnectionMode,
+  DarkColor,
+  FlipSide,
   HostPlayer,
   HouseRules,
+  LightColor,
+  PendingDrawType,
   PublicGameState,
   SoundEvent,
   UnoCard,
 } from '../types/uno';
 
-export const CARD_COLORS: CardColor[] = ['red', 'yellow', 'green', 'blue'];
+export const LIGHT_COLORS: LightColor[] = ['red', 'yellow', 'green', 'blue'];
+export const DARK_COLORS: DarkColor[] = ['pink', 'teal', 'orange', 'purple'];
+export const CARD_COLORS: CardColor[] = LIGHT_COLORS;
 
 export const AVATAR_PALETTE = [
   '#EF4444', // Red
@@ -87,14 +94,21 @@ export function fisherYatesShuffle<T>(items: readonly T[]): T[] {
 
 /**
  * Auto-scaling deck multiplier:
- * 2-5 players -> 1 deck (108 cards)
- * 6-10 players -> 2 decks (216 cards)
- * 11+ players -> 3 decks (324 cards)
+ * 2-5 players -> 1 deck (108 Normal / 112 Flip)
+ * 6-10 players -> 2 decks (216 Normal / 224 Flip)
+ * 11+ players -> 3 decks (324 Normal / 336 Flip)
  */
 export function getDeckCountForPlayers(playerCount: number): number {
   if (playerCount <= 5) return 1;
   if (playerCount <= 10) return 2;
   return 3;
+}
+
+export function getCardFace(card: UnoCard, activeSide: FlipSide = 'LIGHT'): CardFace {
+  if (activeSide === 'DARK' && card.darkSide) {
+    return card.darkSide;
+  }
+  return { color: card.color, value: card.value };
 }
 
 /**
@@ -106,7 +120,7 @@ export function buildUnoDeck(deckCount: number): UnoCard[] {
   const actions: CardValue[] = ['skip', 'reverse', 'draw2'];
 
   for (let d = 0; d < deckCount; d++) {
-    for (const color of CARD_COLORS) {
+    for (const color of LIGHT_COLORS) {
       deck.push({ id: `d${d}_${color}_0`, color, value: '0' });
 
       for (const num of pairedNumbers) {
@@ -129,26 +143,99 @@ export function buildUnoDeck(deckCount: number): UnoCard[] {
   return fisherYatesShuffle(deck);
 }
 
-export function isSpecialCard(card: UnoCard): boolean {
+/**
+ * Builds complete 112-card dual-sided UNO Flip decks (112 / 224 / 336 cards).
+ * Both Light faces (112) and Dark faces (112) are independently shuffled with Fisher-Yates
+ * and paired onto double-sided cards before shuffling the full deck.
+ */
+export function buildUnoFlipDeck(deckCount: number): UnoCard[] {
+  const deck: UnoCard[] = [];
+  const numbers: CardValue[] = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  const lightActions: CardValue[] = ['draw1', 'skip', 'reverse', 'flip'];
+  const darkActions: CardValue[] = ['draw5', 'skip_all', 'reverse', 'flip'];
+
+  for (let d = 0; d < deckCount; d++) {
+    const lightFaces: CardFace[] = [];
+    for (const color of LIGHT_COLORS) {
+      for (const num of numbers) {
+        lightFaces.push({ color, value: num });
+        lightFaces.push({ color, value: num });
+      }
+      for (const act of lightActions) {
+        lightFaces.push({ color, value: act });
+        lightFaces.push({ color, value: act });
+      }
+    }
+    for (let w = 0; w < 4; w++) {
+      lightFaces.push({ color: 'wild', value: 'wild' });
+      lightFaces.push({ color: 'wild', value: 'wild2' });
+    }
+
+    const darkFaces: CardFace[] = [];
+    for (const color of DARK_COLORS) {
+      for (const num of numbers) {
+        darkFaces.push({ color, value: num });
+        darkFaces.push({ color, value: num });
+      }
+      for (const act of darkActions) {
+        darkFaces.push({ color, value: act });
+        darkFaces.push({ color, value: act });
+      }
+    }
+    for (let w = 0; w < 4; w++) {
+      darkFaces.push({ color: 'wild', value: 'wild' });
+      darkFaces.push({ color: 'wild', value: 'wild_draw_color' });
+    }
+
+    const shuffledLight = fisherYatesShuffle(lightFaces);
+    const shuffledDark = fisherYatesShuffle(darkFaces);
+
+    for (let i = 0; i < shuffledLight.length; i++) {
+      deck.push({
+        id: `df${d}_${i}`,
+        color: shuffledLight[i].color,
+        value: shuffledLight[i].value,
+        darkSide: shuffledDark[i],
+      });
+    }
+  }
+
+  return fisherYatesShuffle(deck);
+}
+
+export function isSpecialCard(card: UnoCard, activeSide: FlipSide = 'LIGHT'): boolean {
+  const face = getCardFace(card, activeSide);
   return (
-    card.value === 'skip' ||
-    card.value === 'reverse' ||
-    card.value === 'draw2' ||
-    card.value === 'wild' ||
-    card.value === 'wild4'
+    face.value === 'skip' ||
+    face.value === 'skip_all' ||
+    face.value === 'reverse' ||
+    face.value === 'flip' ||
+    face.value === 'draw1' ||
+    face.value === 'draw2' ||
+    face.value === 'draw5' ||
+    face.value === 'wild' ||
+    face.value === 'wild2' ||
+    face.value === 'wild4' ||
+    face.value === 'wild_draw_color'
   );
 }
 
-export function isNumberCard(card: UnoCard): boolean {
-  return !isSpecialCard(card) && card.color !== 'wild';
+export function isNumberCard(card: UnoCard, activeSide: FlipSide = 'LIGHT'): boolean {
+  const face = getCardFace(card, activeSide);
+  return !isSpecialCard(card, activeSide) && face.color !== 'wild';
 }
 
-export function formatCardLabel(card: UnoCard): string {
+export function formatCardLabel(card: UnoCard, activeSide: FlipSide = 'LIGHT'): string {
+  const face = getCardFace(card, activeSide);
   const colorMap: Record<string, string> = {
     red: 'Red',
     yellow: 'Yellow',
     green: 'Green',
     blue: 'Blue',
+    pink: 'Pink',
+    teal: 'Teal',
+    orange: 'Orange',
+    purple: 'Purple',
     wild: '',
   };
   const valueMap: Record<CardValue, string> = {
@@ -163,12 +250,18 @@ export function formatCardLabel(card: UnoCard): string {
     '8': '8',
     '9': '9',
     skip: 'Skip',
+    skip_all: 'Skip Everyone',
     reverse: 'Reverse',
+    flip: 'Flip',
+    draw1: '+1',
     draw2: '+2',
+    draw5: '+5',
     wild: 'Wild',
+    wild2: 'Wild +2',
     wild4: 'Wild +4',
+    wild_draw_color: 'Wild Draw Color',
   };
-  return `${colorMap[card.color] ? colorMap[card.color] + ' ' : ''}${valueMap[card.value]}`.trim();
+  return `${colorMap[face.color] ? colorMap[face.color] + ' ' : ''}${valueMap[face.value]}`.trim();
 }
 
 export function isCardPlayable(
@@ -176,22 +269,29 @@ export function isCardPlayable(
   topDiscard: UnoCard | null,
   activeColor: CardColor,
   pendingDrawCount: number,
-  pendingDrawType: 'draw2' | 'wild4' | null,
+  pendingDrawType: PendingDrawType,
   rules: HouseRules,
-  awaitingFirstWildColor: boolean
+  awaitingFirstWildColor: boolean,
+  activeSide: FlipSide = 'LIGHT'
 ): boolean {
   if (!topDiscard || awaitingFirstWildColor) return false;
 
+  const face = getCardFace(card, activeSide);
+  const topFace = getCardFace(topDiscard, activeSide);
+
   if (pendingDrawCount > 0) {
     if (!rules.stackDrawCards) return false;
-    if (pendingDrawType === 'draw2') return card.value === 'draw2';
-    if (pendingDrawType === 'wild4') return card.value === 'wild4';
+    if (pendingDrawType === 'draw1') return face.value === 'draw1';
+    if (pendingDrawType === 'draw2') return face.value === 'draw2';
+    if (pendingDrawType === 'wild2') return face.value === 'wild2';
+    if (pendingDrawType === 'wild4') return face.value === 'wild4';
+    if (pendingDrawType === 'draw5') return face.value === 'draw5';
     return false;
   }
 
-  if (card.color === 'wild') return true;
-  if (card.color === activeColor) return true;
-  if (card.value === topDiscard.value) return true;
+  if (face.color === 'wild') return true;
+  if (face.color === activeColor) return true;
+  if (face.value === topFace.value) return true;
 
   return false;
 }
@@ -247,7 +347,7 @@ function drawFromPiles(
       }
       const topCard = currentDiscard[currentDiscard.length - 1];
       const recyclable = currentDiscard.slice(0, -1).map((c) =>
-        c.value === 'wild' || c.value === 'wild4'
+        c.value === 'wild' || c.value === 'wild4' || c.value === 'wild2'
           ? { ...c, color: 'wild' as const }
           : c
       );
@@ -258,6 +358,36 @@ function drawFromPiles(
     const nextCard = currentDraw.pop();
     if (nextCard) {
       drawn.push(nextCard);
+    }
+  }
+
+  return { drawn, drawPile: currentDraw, discardPile: currentDiscard, reshuffled };
+}
+
+function drawUntilColor(
+  drawPile: UnoCard[],
+  discardPile: UnoCard[],
+  targetColor: CardColor,
+  activeSide: FlipSide
+): { drawn: UnoCard[]; drawPile: UnoCard[]; discardPile: UnoCard[]; reshuffled: boolean } {
+  let currentDraw = [...drawPile];
+  let currentDiscard = [...discardPile];
+  const drawn: UnoCard[] = [];
+  let reshuffled = false;
+
+  // Hard cap prevents any theoretical loop if deck is somehow exhausted
+  const maxAttempts = currentDraw.length + currentDiscard.length + 5;
+  for (let i = 0; i < maxAttempts; i++) {
+    const res = drawFromPiles(currentDraw, currentDiscard, 1);
+    currentDraw = res.drawPile;
+    currentDiscard = res.discardPile;
+    if (res.reshuffled) reshuffled = true;
+    if (res.drawn.length === 0) break;
+
+    const card = res.drawn[0];
+    drawn.push(card);
+    if (getCardFace(card, activeSide).color === targetColor) {
+      break;
     }
   }
 
@@ -285,8 +415,9 @@ export function startNewMatch(
   mode: ConnectionMode,
   rules: HouseRules
 ): HostMatchState {
+  const isFlipMode = rules.gameMode === 'flip';
   const deckCount = getDeckCountForPlayers(existingPlayers.length);
-  let drawPile = buildUnoDeck(deckCount);
+  let drawPile = isFlipMode ? buildUnoFlipDeck(deckCount) : buildUnoDeck(deckCount);
 
   const players: HostPlayer[] = existingPlayers.map((p) => ({
     ...p,
@@ -309,23 +440,40 @@ export function startNewMatch(
   }
 
   let firstCard = drawPile.pop()!;
-  while (firstCard.value === 'wild4') {
+  while (
+    firstCard.value === 'wild4' ||
+    (isFlipMode && firstCard.value === 'wild2')
+  ) {
     drawPile.unshift(firstCard);
     drawPile = fisherYatesShuffle(drawPile);
     firstCard = drawPile.pop()!;
   }
 
   const discardPile: UnoCard[] = [firstCard];
+  let activeSide: FlipSide = 'LIGHT';
   let currentPlayerIndex = 0;
   let direction: 1 | -1 = 1;
-  const activeColor: CardColor =
-    firstCard.color === 'wild' ? CARD_COLORS[cryptoRandomInt(4)] : firstCard.color;
+  let activeColor: CardColor =
+    firstCard.color === 'wild' ? LIGHT_COLORS[cryptoRandomInt(4)] : firstCard.color;
   let pendingDrawCount = 0;
-  let pendingDrawType: 'draw2' | 'wild4' | null = null;
+  let pendingDrawType: PendingDrawType = null;
   let awaitingFirstWildColor = false;
-  let lastActionText = `Match started · First card: ${formatCardLabel(firstCard)}`;
+  let lastActionText = `Match started · First card: ${formatCardLabel(firstCard, activeSide)}`;
+  let startSound: SoundEvent = 'shuffle';
 
-  if (firstCard.value === 'skip') {
+  if (isFlipMode && firstCard.value === 'flip') {
+    activeSide = 'DARK';
+    const flippedFace = getCardFace(firstCard, 'DARK');
+    if (flippedFace.color === 'wild') {
+      activeColor = DARK_COLORS[cryptoRandomInt(4)];
+      awaitingFirstWildColor = true;
+      lastActionText = `First card Flip · Flipped to DARK Side! ${players[0].name} chooses the starting color`;
+    } else {
+      activeColor = flippedFace.color;
+      lastActionText = `First card Flip · Flipped to DARK Side! First card: ${formatCardLabel(firstCard, 'DARK')}`;
+    }
+    startSound = 'flip';
+  } else if (firstCard.value === 'skip') {
     const skipped = players[0].name;
     currentPlayerIndex = advanceActiveIndex(players, 0, 1, direction);
     lastActionText = `First card Skip · ${skipped} skipped, ${players[currentPlayerIndex].name} starts`;
@@ -337,6 +485,19 @@ export function startNewMatch(
     } else {
       currentPlayerIndex = players.length - 1;
       lastActionText = `First card Reverse · Direction flipped, ${players[currentPlayerIndex].name} starts`;
+    }
+  } else if (firstCard.value === 'draw1') {
+    if (rules.stackDrawCards) {
+      pendingDrawCount = 1;
+      pendingDrawType = 'draw1';
+      lastActionText = `First card +1 · ${players[0].name} must stack +1 or draw 1`;
+    } else {
+      const res = drawFromPiles(drawPile, discardPile, 1);
+      drawPile = res.drawPile;
+      players[0].hand.push(...res.drawn);
+      players[0] = normalizeUnoFlags(players[0]);
+      currentPlayerIndex = advanceActiveIndex(players, 0, 1, direction);
+      lastActionText = `First card +1 · ${players[0].name} drew 1, ${players[currentPlayerIndex].name} starts`;
     }
   } else if (firstCard.value === 'draw2') {
     if (rules.stackDrawCards) {
@@ -356,6 +517,12 @@ export function startNewMatch(
     lastActionText = `First card Wild · ${players[0].name} chooses the starting color`;
   }
 
+  const oppositeSide: FlipSide = activeSide === 'LIGHT' ? 'DARK' : 'LIGHT';
+  const topDrawCardOppositeFace =
+    isFlipMode && drawPile.length > 0
+      ? getCardFace(drawPile[drawPile.length - 1], oppositeSide)
+      : null;
+
   return {
     players,
     drawPile,
@@ -365,11 +532,13 @@ export function startNewMatch(
       roomPin,
       mode,
       rules,
+      activeSide,
       players: players.map(({ hand: _hand, ...pub }) => pub),
       currentPlayerIndex,
       direction,
       topDiscard: firstCard,
       prevDiscard: null,
+      topDrawCardOppositeFace,
       discardCount: discardPile.length,
       drawPileCount: drawPile.length,
       activeColor,
@@ -382,7 +551,7 @@ export function startNewMatch(
       lastActionText,
       lastNoticePlayerId: null,
       lastNoticeKind: null,
-      lastSoundEvent: 'shuffle',
+      lastSoundEvent: startSound,
       turnNonce: 1,
       deckCount,
     },
@@ -390,10 +559,19 @@ export function startNewMatch(
 }
 
 export function syncPublicPlayers(match: HostMatchState): HostMatchState {
+  const isFlipMode = match.publicState.rules.gameMode === 'flip';
+  const activeSide: FlipSide = match.publicState.activeSide ?? 'LIGHT';
+  const oppositeSide: FlipSide = activeSide === 'LIGHT' ? 'DARK' : 'LIGHT';
+  const topDrawCardOppositeFace =
+    isFlipMode && match.drawPile.length > 0
+      ? getCardFace(match.drawPile[match.drawPile.length - 1], oppositeSide)
+      : null;
+
   return {
     ...match,
     publicState: {
       ...match.publicState,
+      activeSide,
       players: match.players.map(({ hand, ...pub }) => ({
         ...pub,
         cardCount: hand.length,
@@ -405,6 +583,7 @@ export function syncPublicPlayers(match: HostMatchState): HostMatchState {
         match.discardPile.length >= 2
           ? match.discardPile[match.discardPile.length - 2]
           : null,
+      topDrawCardOppositeFace,
     },
   };
 }
@@ -429,7 +608,7 @@ export function applyChooseFirstWildColor(
       ...publicState,
       activeColor: chosenColor,
       awaitingFirstWildColor: false,
-      lastActionText: `${currentPlayer.name} chose ${chosenColor.toUpperCase()} to start`,
+      lastActionText: `${currentPlayer.name} chose ${chosenColor.toUpperCase()}`,
       lastNoticePlayerId: null,
       lastNoticeKind: null,
       lastSoundEvent: 'special',
@@ -450,6 +629,7 @@ export function applyPlayCard(
     return { match, error: 'Match is not active' };
   }
 
+  const activeSide: FlipSide = publicState.activeSide ?? 'LIGHT';
   const currentIdx = publicState.currentPlayerIndex;
   const currentPlayer = match.players[currentIdx];
   if (!currentPlayer || currentPlayer.id !== playerId || currentPlayer.isFinished) {
@@ -462,6 +642,7 @@ export function applyPlayCard(
   }
 
   const card = currentPlayer.hand[cardIdx];
+  const face = getCardFace(card, activeSide);
   const valid = isCardPlayable(
     card,
     publicState.topDiscard,
@@ -469,14 +650,15 @@ export function applyPlayCard(
     publicState.pendingDrawCount,
     publicState.pendingDrawType,
     publicState.rules,
-    publicState.awaitingFirstWildColor
+    publicState.awaitingFirstWildColor,
+    activeSide
   );
 
   if (!valid) {
     return { match, error: "Doesn't match! Pick another card or draw." };
   }
 
-  if (card.color === 'wild' && !chosenColor) {
+  if (face.color === 'wild' && !chosenColor) {
     return { match, error: 'Please select a color for the Wild card' };
   }
 
@@ -486,12 +668,12 @@ export function applyPlayCard(
   actor.hand.splice(cardIdx, 1);
   actor.cardCount = actor.hand.length;
 
-  const discardPile = [...match.discardPile, card];
+  let discardPile = [...match.discardPile, card];
   let drawPile = [...match.drawPile];
-  const nextActiveColor: CardColor = card.color === 'wild' ? chosenColor! : card.color;
+  let nextActiveColor: CardColor = face.color === 'wild' ? chosenColor! : face.color;
 
   // Rule 2: Cannot win on a special / action card! Force drawing 1 card after resolving its effect.
-  const playedSpecialAsLastCard = actor.hand.length === 0 && isSpecialCard(card);
+  const playedSpecialAsLastCard = actor.hand.length === 0 && isSpecialCard(card, activeSide);
 
   // Rule 4: Player finishes ONLY on a standard number card (0-9)
   if (actor.hand.length === 0 && !playedSpecialAsLastCard) {
@@ -505,7 +687,6 @@ export function applyPlayCard(
     const remainingActive = players.filter((p) => !p.isFinished);
 
     if (remainingActive.length <= 1) {
-      // Only 1 active player remains -> assign them the final loser rank and end match!
       if (remainingActive.length === 1) {
         const loser = remainingActive[0];
         const loserRank = finishedRankings.length + 1;
@@ -539,7 +720,6 @@ export function applyPlayCard(
       return { match: syncPublicPlayers(finished) };
     }
 
-    // 2+ active players still remain -> celebrate & advance to next active player
     const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
     if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
       players[nextIndex].calledUno = false;
@@ -571,6 +751,7 @@ export function applyPlayCard(
   if (playedSpecialAsLastCard) {
     const forcedDraw = drawFromPiles(drawPile, discardPile, 1);
     drawPile = forcedDraw.drawPile;
+    discardPile = forcedDraw.discardPile;
     actor.hand.push(...forcedDraw.drawn);
     actor.cardCount = actor.hand.length;
     if (actor.hand.length === 1) {
@@ -597,26 +778,59 @@ export function applyPlayCard(
   const activePlayerCount = players.filter((p) => !p.isFinished).length;
   let direction = publicState.direction;
   let step = 1;
+  let nextSide: FlipSide = activeSide;
+  let nextAwaitingFirstWildColor = false;
   let pendingDrawCount = publicState.pendingDrawCount;
   let pendingDrawType = publicState.pendingDrawType;
   let sound: SoundEvent = 'card';
-  let actionText = `${actor.name} played ${formatCardLabel(card)}`;
+  let actionText = `${actor.name} played ${formatCardLabel(card, activeSide)}`;
 
-  if (card.value === 'reverse') {
+  if (face.value === 'reverse') {
     direction = (direction * -1) as 1 | -1;
     sound = 'special';
     if (activePlayerCount === 2) {
       step = 2;
-      actionText = `${actor.name} played ${formatCardLabel(card)} · Extra turn!`;
+      actionText = `${actor.name} played ${formatCardLabel(card, activeSide)} · Extra turn!`;
     } else {
-      actionText = `${actor.name} played ${formatCardLabel(card)} · Direction reversed`;
+      actionText = `${actor.name} played ${formatCardLabel(card, activeSide)} · Direction reversed`;
     }
-  } else if (card.value === 'skip') {
+  } else if (face.value === 'skip') {
     step = 2;
     sound = 'special';
     const skippedIdx = advanceActiveIndex(players, currentIdx, 1, direction);
     actionText = `${actor.name} skipped ${players[skippedIdx].name}`;
-  } else if (card.value === 'draw2') {
+  } else if (face.value === 'skip_all') {
+    step = 0;
+    sound = 'special';
+    actionText = `${actor.name} played Skip Everyone · Takes another turn!`;
+  } else if (face.value === 'flip') {
+    nextSide = activeSide === 'LIGHT' ? 'DARK' : 'LIGHT';
+    sound = 'flip';
+    const flippedTopFace = getCardFace(card, nextSide);
+    if (flippedTopFace.color === 'wild') {
+      nextActiveColor = (nextSide === 'DARK' ? DARK_COLORS : LIGHT_COLORS)[cryptoRandomInt(4)];
+      nextAwaitingFirstWildColor = true;
+    } else {
+      nextActiveColor = flippedTopFace.color;
+    }
+    actionText = `🔄 ${actor.name} played FLIP! Everyone flipped to ${nextSide} Side!`;
+  } else if (face.value === 'draw1') {
+    sound = 'special';
+    if (publicState.rules.stackDrawCards) {
+      pendingDrawCount += 1;
+      pendingDrawType = 'draw1';
+      actionText = `${actor.name} played +1 (Stack at +${pendingDrawCount})`;
+    } else {
+      const targetIdx = advanceActiveIndex(players, currentIdx, 1, direction);
+      const res = drawFromPiles(drawPile, discardPile, 1);
+      drawPile = res.drawPile;
+      discardPile = res.discardPile;
+      players[targetIdx].hand.push(...res.drawn);
+      players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
+      step = 2;
+      actionText = `${actor.name} hit ${players[targetIdx].name} with +1`;
+    }
+  } else if (face.value === 'draw2') {
     sound = 'special';
     if (publicState.rules.stackDrawCards) {
       pendingDrawCount += 2;
@@ -626,15 +840,48 @@ export function applyPlayCard(
       const targetIdx = advanceActiveIndex(players, currentIdx, 1, direction);
       const res = drawFromPiles(drawPile, discardPile, 2);
       drawPile = res.drawPile;
+      discardPile = res.discardPile;
       players[targetIdx].hand.push(...res.drawn);
       players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
       step = 2;
       actionText = `${actor.name} hit ${players[targetIdx].name} with +2`;
     }
-  } else if (card.value === 'wild') {
+  } else if (face.value === 'draw5') {
+    sound = 'special';
+    if (publicState.rules.stackDrawCards) {
+      pendingDrawCount += 5;
+      pendingDrawType = 'draw5';
+      actionText = `${actor.name} played +5 (Stack at +${pendingDrawCount})`;
+    } else {
+      const targetIdx = advanceActiveIndex(players, currentIdx, 1, direction);
+      const res = drawFromPiles(drawPile, discardPile, 5);
+      drawPile = res.drawPile;
+      discardPile = res.discardPile;
+      players[targetIdx].hand.push(...res.drawn);
+      players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
+      step = 2;
+      actionText = `${actor.name} hit ${players[targetIdx].name} with +5`;
+    }
+  } else if (face.value === 'wild') {
     sound = 'special';
     actionText = `${actor.name} played Wild · Color is ${nextActiveColor.toUpperCase()}`;
-  } else if (card.value === 'wild4') {
+  } else if (face.value === 'wild2') {
+    sound = 'special';
+    if (publicState.rules.stackDrawCards) {
+      pendingDrawCount += 2;
+      pendingDrawType = 'wild2';
+      actionText = `${actor.name} played Wild +2 (${nextActiveColor.toUpperCase()}, Stack at +${pendingDrawCount})`;
+    } else {
+      const targetIdx = advanceActiveIndex(players, currentIdx, 1, direction);
+      const res = drawFromPiles(drawPile, discardPile, 2);
+      drawPile = res.drawPile;
+      discardPile = res.discardPile;
+      players[targetIdx].hand.push(...res.drawn);
+      players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
+      step = 2;
+      actionText = `${actor.name} hit ${players[targetIdx].name} with Wild +2 (${nextActiveColor.toUpperCase()})`;
+    }
+  } else if (face.value === 'wild4') {
     sound = 'special';
     if (publicState.rules.stackDrawCards) {
       pendingDrawCount += 4;
@@ -644,15 +891,30 @@ export function applyPlayCard(
       const targetIdx = advanceActiveIndex(players, currentIdx, 1, direction);
       const res = drawFromPiles(drawPile, discardPile, 4);
       drawPile = res.drawPile;
+      discardPile = res.discardPile;
       players[targetIdx].hand.push(...res.drawn);
       players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
       step = 2;
       actionText = `${actor.name} hit ${players[targetIdx].name} with Wild +4 (${nextActiveColor.toUpperCase()})`;
     }
+  } else if (face.value === 'wild_draw_color') {
+    sound = 'special';
+    const targetIdx = advanceActiveIndex(players, currentIdx, 1, direction);
+    const res = drawUntilColor(drawPile, discardPile, nextActiveColor, activeSide);
+    drawPile = res.drawPile;
+    discardPile = res.discardPile;
+    players[targetIdx].hand.push(...res.drawn);
+    players[targetIdx] = normalizeUnoFlags(players[targetIdx]);
+    step = 2;
+    actionText = `${actor.name} played Wild Draw ${nextActiveColor.toUpperCase()} · ${players[targetIdx].name} drew ${res.drawn.length} card${res.drawn.length === 1 ? '' : 's'}!`;
   }
 
   if (playedSpecialAsLastCard) {
-    actionText = `${actor.name} played a special card as their last card and had to draw 1 card!`;
+    if (face.value === 'flip') {
+      actionText = `🔄 ${actor.name} played FLIP as last card (+1 draw)! Everyone flipped to ${nextSide} Side!`;
+    } else {
+      actionText = `${actor.name} played a special card as their last card and had to draw 1 card!`;
+    }
   }
 
   const nextIndex = advanceActiveIndex(players, currentIdx, step, direction);
@@ -666,11 +928,13 @@ export function applyPlayCard(
     discardPile,
     publicState: {
       ...publicState,
+      activeSide: nextSide,
       currentPlayerIndex: nextIndex,
       direction,
       activeColor: nextActiveColor,
       pendingDrawCount,
       pendingDrawType,
+      awaitingFirstWildColor: nextAwaitingFirstWildColor,
       hasDrawnThisTurn: false,
       lastActionText: actionText,
       lastNoticePlayerId: null,
@@ -693,6 +957,7 @@ export function applyPlayMultipleCards(
     return { match, error: 'Match is not active' };
   }
 
+  const activeSide: FlipSide = publicState.activeSide ?? 'LIGHT';
   const currentIdx = publicState.currentPlayerIndex;
   const currentPlayer = match.players[currentIdx];
   if (!currentPlayer || currentPlayer.id !== playerId || currentPlayer.isFinished) {
@@ -704,8 +969,8 @@ export function applyPlayMultipleCards(
     return { match, error: 'Card not found in hand' };
   }
 
-  if (!isNumberCard(clickedCard)) {
-    return { match, error: 'Only normal number cards (0–9) can be multi-dropped!' };
+  if (!isNumberCard(clickedCard, activeSide)) {
+    return { match, error: 'Only normal number cards can be multi-dropped!' };
   }
 
   const valid = isCardPlayable(
@@ -715,19 +980,20 @@ export function applyPlayMultipleCards(
     publicState.pendingDrawCount,
     publicState.pendingDrawType,
     publicState.rules,
-    publicState.awaitingFirstWildColor
+    publicState.awaitingFirstWildColor,
+    activeSide
   );
 
   if (!valid) {
     return { match, error: "Doesn't match! Pick another card or draw." };
   }
 
-  const matchingOtherCards = currentPlayer.hand.filter(
-    (c) =>
-      c.id !== clickedCard.id &&
-      c.color === clickedCard.color &&
-      c.value === clickedCard.value
-  );
+  const clickedFace = getCardFace(clickedCard, activeSide);
+  const matchingOtherCards = currentPlayer.hand.filter((c) => {
+    if (c.id === clickedCard.id) return false;
+    const f = getCardFace(c, activeSide);
+    return f.color === clickedFace.color && f.value === clickedFace.value;
+  });
 
   if (matchingOtherCards.length === 0) {
     return { match, error: 'Need 2 or more identical number cards to multi-drop' };
@@ -746,8 +1012,8 @@ export function applyPlayMultipleCards(
 
   const discardPile = [...match.discardPile, ...droppedCards];
   const drawPile = [...match.drawPile];
-  const nextActiveColor = clickedCard.color as CardColor;
-  const cardLabel = formatCardLabel(clickedCard);
+  const nextActiveColor = clickedFace.color as CardColor;
+  const cardLabel = formatCardLabel(clickedCard, activeSide);
 
   // Player drops to 0 cards on standard number cards -> legal finish!
   if (actor.hand.length === 0) {
@@ -869,7 +1135,7 @@ export function applyDrawCard(
 
   const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
 
-  // Case 1: Drawing pending penalty (+2 / +4 stack)
+  // Case 1: Drawing pending penalty (+1 / +2 / +4 / +5 stack)
   if (publicState.pendingDrawCount > 0) {
     const count = publicState.pendingDrawCount;
     const res = drawFromPiles(match.drawPile, match.discardPile, count);

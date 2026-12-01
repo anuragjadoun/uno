@@ -49,6 +49,7 @@ import {
 } from '../onlineTransport';
 
 const DEFAULT_RULES: HouseRules = {
+  gameMode: 'normal',
   stackDrawCards: true,
   drawUntilPlayable: false,
   startingCards: 7,
@@ -839,6 +840,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
             roomPin: pin,
             mode,
             rules: { ...DEFAULT_RULES },
+            activeSide: 'LIGHT',
             players: [
               {
                 id: hostPlayer.id,
@@ -859,6 +861,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
             direction: 1,
             topDiscard: null,
             prevDiscard: null,
+            topDrawCardOppositeFace: null,
             discardCount: 0,
             drawPileCount: 0,
             activeColor: 'red',
@@ -1648,8 +1651,10 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       publicState: {
         ...match.publicState,
         phase: 'lobby',
+        activeSide: 'LIGHT',
         topDiscard: null,
         prevDiscard: null,
+        topDrawCardOppositeFace: null,
         discardCount: 0,
         drawPileCount: 0,
         pendingDrawCount: 0,

@@ -1,7 +1,11 @@
 import type { AvatarId } from '../data/avatars';
 
-export type CardColor = 'red' | 'yellow' | 'green' | 'blue';
+export type LightColor = 'red' | 'yellow' | 'green' | 'blue';
+export type DarkColor = 'pink' | 'teal' | 'orange' | 'purple';
+export type CardColor = LightColor | DarkColor;
 export type WildColor = CardColor | 'wild';
+export type FlipSide = 'LIGHT' | 'DARK';
+export type GameMode = 'normal' | 'flip';
 
 export type CardValue =
   | '0'
@@ -15,25 +19,37 @@ export type CardValue =
   | '8'
   | '9'
   | 'skip'
+  | 'skip_all'
   | 'reverse'
+  | 'flip'
+  | 'draw1'
   | 'draw2'
+  | 'draw5'
   | 'wild'
-  | 'wild4';
+  | 'wild2'
+  | 'wild4'
+  | 'wild_draw_color';
+
+export interface CardFace {
+  color: WildColor;
+  value: CardValue;
+}
 
 export interface UnoCard {
   id: string;
   color: WildColor;
   value: CardValue;
+  darkSide?: CardFace;
 }
 
 export interface HouseRules {
+  gameMode: GameMode;
   stackDrawCards: boolean;
   drawUntilPlayable: boolean;
   startingCards: 5 | 7 | 10;
 }
 
 export type ConnectionMode = 'lan' | 'offline' | 'online';
-export type TableTheme = 'velvet' | 'emerald' | 'cream';
 export type GamePhase = 'lobby' | 'playing' | 'finished';
 export type ReactionEmoji = '😂' | '🔥' | '😭' | '😱' | '👏';
 
@@ -63,21 +79,25 @@ export interface ActiveReaction {
   timestamp: number;
 }
 
+export type PendingDrawType = 'draw1' | 'draw2' | 'wild2' | 'wild4' | 'draw5' | null;
+
 export interface PublicGameState {
   phase: GamePhase;
   roomPin: string;
   mode: ConnectionMode;
   rules: HouseRules;
+  activeSide: FlipSide;
   players: PublicPlayer[];
   currentPlayerIndex: number;
   direction: 1 | -1;
   topDiscard: UnoCard | null;
   prevDiscard: UnoCard | null;
+  topDrawCardOppositeFace: CardFace | null;
   discardCount: number;
   drawPileCount: number;
   activeColor: CardColor;
   pendingDrawCount: number;
-  pendingDrawType: 'draw2' | 'wild4' | null;
+  pendingDrawType: PendingDrawType;
   awaitingFirstWildColor: boolean;
   hasDrawnThisTurn: boolean;
   finishedRankings: string[];
@@ -94,6 +114,7 @@ export type SoundEvent =
   | 'shuffle'
   | 'card'
   | 'special'
+  | 'flip'
   | 'uno'
   | 'catch'
   | 'rankup'
