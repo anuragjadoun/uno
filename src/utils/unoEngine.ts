@@ -12,6 +12,7 @@ import type {
   PublicGameState,
   SoundEvent,
   UnoCard,
+  UnoOffender,
 } from '../types/uno';
 
 export const LIGHT_COLORS: LightColor[] = ['red', 'yellow', 'green', 'blue'];
@@ -548,6 +549,7 @@ export function startNewMatch(
       hasDrawnThisTurn: false,
       finishedRankings: [],
       winnerId: null,
+      unoOffender: null,
       lastActionText,
       lastNoticePlayerId: null,
       lastNoticeKind: null,
@@ -710,6 +712,7 @@ export function applyPlayCard(
           pendingDrawCount: 0,
           pendingDrawType: null,
           hasDrawnThisTurn: false,
+          unoOffender: null,
           lastActionText: `🏆 ${actor.name} finished ${formatOrdinalRank(rank)}! Match complete!`,
           lastNoticePlayerId: null,
           lastNoticeKind: null,
@@ -737,6 +740,7 @@ export function applyPlayCard(
         hasDrawnThisTurn: false,
         finishedRankings,
         winnerId: finishedRankings[0] ?? null,
+        unoOffender: null,
         lastActionText: `🏆 ${actor.name} finished #${rank}! Match continues...`,
         lastNoticePlayerId: null,
         lastNoticeKind: null,
@@ -748,31 +752,34 @@ export function applyPlayCard(
   }
 
   // Normal play (or special card played as last card)
+  let nextUnoOffender: UnoOffender | null = null;
   if (playedSpecialAsLastCard) {
     const forcedDraw = drawFromPiles(drawPile, discardPile, 1);
     drawPile = forcedDraw.drawPile;
     discardPile = forcedDraw.discardPile;
     actor.hand.push(...forcedDraw.drawn);
     actor.cardCount = actor.hand.length;
-    if (actor.hand.length === 1) {
-      actor.unoVulnerable = !actor.calledUno;
-    } else {
+    actor.calledUno = false;
+    actor.unoVulnerable = false;
+    nextUnoOffender = null;
+  } else if (actor.hand.length === 1 && initialHandLength === 2) {
+    if (actor.calledUno) {
       actor.calledUno = false;
       actor.unoVulnerable = false;
-    }
-  } else if (actor.hand.length === 1) {
-    if (actor.calledUno) {
-      actor.unoVulnerable = false;
-    } else if (initialHandLength === 2) {
+      nextUnoOffender = null;
+    } else {
       actor.unoVulnerable = true;
       actor.calledUno = false;
-    } else {
-      actor.unoVulnerable = false;
-      actor.calledUno = false;
+      nextUnoOffender = {
+        playerId: actor.id,
+        playerName: actor.name,
+        rescueExpiresAt: Date.now() + 3000,
+      };
     }
   } else {
     actor.calledUno = false;
     actor.unoVulnerable = false;
+    nextUnoOffender = null;
   }
 
   const activePlayerCount = players.filter((p) => !p.isFinished).length;
@@ -936,6 +943,7 @@ export function applyPlayCard(
       pendingDrawType,
       awaitingFirstWildColor: nextAwaitingFirstWildColor,
       hasDrawnThisTurn: false,
+      unoOffender: nextUnoOffender,
       lastActionText: actionText,
       lastNoticePlayerId: null,
       lastNoticeKind: null,
@@ -1050,6 +1058,7 @@ export function applyPlayMultipleCards(
           pendingDrawCount: 0,
           pendingDrawType: null,
           hasDrawnThisTurn: false,
+          unoOffender: null,
           lastActionText: `🏆 ${actor.name} dropped ${dropCount}x ${cardLabel} and finished ${formatOrdinalRank(rank)}! Match complete!`,
           lastNoticePlayerId: null,
           lastNoticeKind: null,
@@ -1077,6 +1086,7 @@ export function applyPlayMultipleCards(
         hasDrawnThisTurn: false,
         finishedRankings,
         winnerId: finishedRankings[0] ?? null,
+        unoOffender: null,
         lastActionText: `🏆 ${actor.name} dropped ${dropCount}x ${cardLabel} and finished #${rank}! Match continues...`,
         lastNoticePlayerId: null,
         lastNoticeKind: null,
@@ -1088,11 +1098,19 @@ export function applyPlayMultipleCards(
   }
 
   // UNO edge-case safety: only vulnerable if started with exact 2 cards (impossible for >=2 multi-drop to leave 1)
+  let nextUnoOffender: UnoOffender | null = null;
   if (actor.hand.length === 1 && initialHandLength === 2 && !actor.calledUno) {
     actor.unoVulnerable = true;
+    actor.calledUno = false;
+    nextUnoOffender = {
+      playerId: actor.id,
+      playerName: actor.name,
+      rescueExpiresAt: Date.now() + 3000,
+    };
   } else {
     actor.calledUno = false;
     actor.unoVulnerable = false;
+    nextUnoOffender = null;
   }
 
   const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
@@ -1108,6 +1126,7 @@ export function applyPlayMultipleCards(
       currentPlayerIndex: nextIndex,
       activeColor: nextActiveColor,
       hasDrawnThisTurn: false,
+      unoOffender: nextUnoOffender,
       lastActionText: `${actor.name} dropped ${dropCount}x ${cardLabel} together!`,
       lastNoticePlayerId: null,
       lastNoticeKind: null,
@@ -1269,13 +1288,48 @@ export function applyCallUno(
 ): { match: HostMatchState; error?: string } {
   if (match.publicState.phase !== 'playing') return { match };
 
+  const { publicState } = match;
+
+  // Condition B: 3-second rescue window after playing down to 1 card
+  if (publicState.unoOffender && publicState.unoOffender.playerId === playerId) {
+    if (Date.now() <= publicState.unoOffender.rescueExpiresAt) {
+      const players = match.players.map((p) => {
+        if (p.id === playerId) {
+          return {
+            ...p,
+            calledUno: true,
+            unoVulnerable: false,
+          };
+        }
+        return { ...p };
+      });
+
+      const updated: HostMatchState = {
+        ...match,
+        players,
+        publicState: {
+          ...publicState,
+          unoOffender: null,
+          lastActionText: `${publicState.unoOffender.playerName} called UNO just in time!`,
+          lastNoticePlayerId: playerId,
+          lastNoticeKind: 'uno',
+          lastSoundEvent: 'uno',
+          turnNonce: publicState.turnNonce + 1,
+        },
+      };
+      return { match: syncPublicPlayers(updated) };
+    }
+    return { match, error: 'UNO rescue window expired!' };
+  }
+
+  // Condition A: Before playing on own turn
   const players = match.players.map((p) => ({ ...p }));
-  const actor = players[match.publicState.currentPlayerIndex];
+  const actor = players[publicState.currentPlayerIndex];
   if (!actor || actor.id !== playerId || actor.isFinished) {
     return { match, error: 'You can only call UNO on your own turn' };
   }
 
-  if (match.publicState.awaitingFirstWildColor) {
+  if (publicState.awaitingFirstWildColor) {
     return { match, error: 'Choose the starting color first' };
   }
 
@@ -1294,7 +1348,7 @@ export function applyCallUno(
     ...match,
     players,
     publicState: {
-      ...match.publicState,
+      ...publicState,
       lastActionText: `${actor.name} called UNO!`,
       lastNoticePlayerId: actor.id,
       lastNoticeKind: 'uno',
@@ -1315,17 +1369,25 @@ export function applyCatchUno(
   const catcher = match.players.find((p) => p.id === catcherId);
   if (!catcher) return { match };
 
-  const targetIdx = match.players.findIndex(
-    (p) =>
-      !p.isFinished &&
-      p.id !== catcherId &&
-      p.unoVulnerable &&
-      p.hand.length === 1 &&
-      !p.calledUno
-  );
+  if (!publicState.unoOffender) {
+    return { match, error: 'No one is vulnerable right now!' };
+  }
+
+  if (publicState.unoOffender.playerId === catcherId) {
+    return { match, error: 'You cannot catch yourself!' };
+  }
+
+  const offenderId = publicState.unoOffender.playerId;
+  const offenderName = publicState.unoOffender.playerName;
+  const targetIdx = match.players.findIndex((p) => p.id === offenderId);
 
   if (targetIdx === -1) {
-    return { match, error: 'No one is vulnerable right now!' };
+    return {
+      match: syncPublicPlayers({
+        ...match,
+        publicState: { ...publicState, unoOffender: null },
+      }),
+    };
   }
 
   const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
@@ -1343,8 +1405,9 @@ export function applyCatchUno(
     discardPile: res.discardPile,
     publicState: {
       ...publicState,
-      lastActionText: `CAUGHT! ${players[targetIdx].name} forgot UNO and got +7 cards!`,
-      lastNoticePlayerId: players[targetIdx].id,
+      unoOffender: null,
+      lastActionText: `CAUGHT! ${offenderName} forgot UNO and drew +7 cards!`,
+      lastNoticePlayerId: offenderId,
       lastNoticeKind: 'catch',
       lastSoundEvent: 'catch',
       turnNonce: publicState.turnNonce + 1,

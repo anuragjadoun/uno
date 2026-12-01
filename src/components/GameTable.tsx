@@ -241,19 +241,33 @@ export const GameTable: React.FC<GameTableProps> = ({
       ? gameState.players.find((p) => p.id === gameState.winnerId)
       : null) || rankedPlayers[0] || null;
 
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!gameState.unoOffender) return;
+    setNow(Date.now());
+    const interval = setInterval(() => {
+      setNow(Date.now());
+    }, 100);
+    return () => clearInterval(interval);
+  }, [gameState.unoOffender]);
+
+  const isOffenderInRescue = Boolean(
+    gameState.unoOffender &&
+      gameState.unoOffender.playerId === myPlayerId &&
+      now <= gameState.unoOffender.rescueExpiresAt
+  );
+
   const canCallUno =
     gameState.phase === 'playing' &&
-    isMyTurn &&
-    !gameState.awaitingFirstWildColor &&
     !myPlayer?.isFinished &&
-    myHand.length === 2 &&
-    !myPlayer?.calledUno;
+    ((isMyTurn && !gameState.awaitingFirstWildColor && myHand.length === 2 && !myPlayer?.calledUno) ||
+      isOffenderInRescue);
 
-  const hasCatchablePlayer =
+  const hasCatchablePlayer = Boolean(
     gameState.phase === 'playing' &&
-    gameState.players.some(
-      (p) => !p.isFinished && p.id !== myPlayerId && p.unoVulnerable
-    );
+      gameState.unoOffender &&
+      gameState.unoOffender.playerId !== myPlayerId
+  );
 
   const handCardSize: UnoCardSize =
     myHand.length >= 15 ? 'xxs' : myHand.length >= 8 ? 'xs' : 'sm';

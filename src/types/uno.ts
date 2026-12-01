@@ -81,6 +81,12 @@ export interface ActiveReaction {
 
 export type PendingDrawType = 'draw1' | 'draw2' | 'wild2' | 'wild4' | 'draw5' | null;
 
+export interface UnoOffender {
+  playerId: string;
+  playerName: string;
+  rescueExpiresAt: number;
+}
+
 export interface PublicGameState {
   phase: GamePhase;
   roomPin: string;
@@ -102,6 +108,7 @@ export interface PublicGameState {
   hasDrawnThisTurn: boolean;
   finishedRankings: string[];
   winnerId: string | null;
+  unoOffender: UnoOffender | null;
   lastActionText: string;
   lastNoticePlayerId?: string | null;
   lastNoticeKind?: 'uno' | 'catch' | null;
