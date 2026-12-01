@@ -45,12 +45,14 @@ export interface PublicPlayer {
   isHost: boolean;
   connected: boolean;
   cardCount: number;
+  isFinished: boolean;
+  finishRank: number | null;
+  calledUno: boolean;
+  unoVulnerable: boolean;
 }
 
 export interface HostPlayer extends PublicPlayer {
   hand: UnoCard[];
-  calledUno: boolean;
-  unoVulnerable: boolean;
 }
 
 export interface ActiveReaction {
@@ -77,6 +79,7 @@ export interface PublicGameState {
   pendingDrawType: 'draw2' | 'wild4' | null;
   awaitingFirstWildColor: boolean;
   hasDrawnThisTurn: boolean;
+  finishedRankings: string[];
   winnerId: string | null;
   lastActionText: string;
   lastNoticePlayerId?: string | null;
@@ -92,6 +95,7 @@ export type SoundEvent =
   | 'special'
   | 'uno'
   | 'catch'
+  | 'rankup'
   | 'victory'
   | 'reaction';
 

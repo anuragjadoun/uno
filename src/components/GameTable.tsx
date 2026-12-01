@@ -9,6 +9,8 @@ import {
   Megaphone,
   AlertTriangle,
   WifiOff,
+  Lock,
+  SkipForward,
 } from 'lucide-react';
 import type {
   ActiveReaction,
@@ -17,8 +19,8 @@ import type {
   ReactionEmoji,
   UnoCard,
 } from '../types/uno';
-import { isCardPlayable } from '../utils/unoEngine';
-import { UnoCardView } from './UnoCardView';
+import { formatOrdinalRank, isCardPlayable } from '../utils/unoEngine';
+import { UnoCardView, type UnoCardSize } from './UnoCardView';
 import { PlayerAvatar } from './PlayerAvatar';
 
 interface GameTableProps {
@@ -83,8 +85,17 @@ export const GameTable: React.FC<GameTableProps> = ({
   const [pendingWildCard, setPendingWildCard] = useState<UnoCard | null>(null);
   const [shakingCardId, setShakingCardId] = useState<string | null>(null);
 
+  const myPlayer = gameState.players.find((p) => p.id === myPlayerId) || null;
   const currentTurnPlayer = gameState.players[gameState.currentPlayerIndex] || null;
-  const isMyTurn = Boolean(currentTurnPlayer && currentTurnPlayer.id === myPlayerId);
+  const isMyTurn = Boolean(
+    currentTurnPlayer && currentTurnPlayer.id === myPlayerId && !myPlayer?.isFinished
+  );
+  const isDrawLocked =
+    isMyTurn &&
+    gameState.phase === 'playing' &&
+    !gameState.awaitingFirstWildColor &&
+    gameState.pendingDrawCount === 0 &&
+    gameState.hasDrawnThisTurn;
 
   const needFirstWildPick =
     gameState.phase === 'playing' && gameState.awaitingFirstWildColor && isMyTurn;
@@ -97,7 +108,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   };
 
   const handleCardTap = (card: UnoCard) => {
-    if (gameState.phase !== 'playing') return;
+    if (gameState.phase !== 'playing' || myPlayer?.isFinished) return;
     if (!isMyTurn) {
       onInvalidTap('Wait for your turn');
       return;
@@ -139,16 +150,43 @@ export const GameTable: React.FC<GameTableProps> = ({
   };
 
   const activeColorMeta = COLOR_BADGE[gameState.activeColor];
-  const winnerPlayer = gameState.winnerId
-    ? gameState.players.find((p) => p.id === gameState.winnerId) || null
-    : null;
+  const rankedPlayers = [...gameState.players].sort((a, b) => {
+    const rankA = a.finishRank ?? (a.id ? gameState.finishedRankings.indexOf(a.id) + 1 || 999 : 999);
+    const rankB = b.finishRank ?? (b.id ? gameState.finishedRankings.indexOf(b.id) + 1 || 999 : 999);
+    if (rankA !== rankB) return rankA - rankB;
+    return a.cardCount - b.cardCount;
+  });
+  const winnerPlayer =
+    (gameState.winnerId
+      ? gameState.players.find((p) => p.id === gameState.winnerId)
+      : null) || rankedPlayers[0] || null;
 
-  const handOverlapClass =
-    myHand.length >= 11
-      ? '-ml-7 first:ml-0'
-      : myHand.length >= 7
-        ? '-ml-4 first:ml-0'
-        : '-ml-1.5 first:ml-0';
+  const canCallUno =
+    gameState.phase === 'playing' &&
+    !myPlayer?.isFinished &&
+    myHand.length === 2 &&
+    !myPlayer?.calledUno;
+
+  const hasCatchablePlayer =
+    gameState.phase === 'playing' &&
+    gameState.players.some(
+      (p) => !p.isFinished && p.id !== myPlayerId && p.unoVulnerable
+    );
+
+  const handCardSize: UnoCardSize =
+    myHand.length >= 15 ? 'xxs' : myHand.length >= 8 ? 'xs' : 'sm';
+
+  const handContainerGap =
+    myHand.length >= 15
+      ? 'gap-[3px] sm:gap-1'
+      : myHand.length >= 8
+        ? 'gap-1 sm:gap-1.5'
+        : myHand.length >= 6
+          ? 'gap-y-1.5 sm:gap-2'
+          : 'gap-1.5 sm:gap-2';
+
+  const handCardWrapperClass =
+    myHand.length >= 6 && myHand.length <= 7 ? '-mx-[3px] sm:mx-0' : '';
 
   return (
     <div className="h-[100dvh] w-full table-felt flex flex-col justify-between overflow-hidden select-none">
@@ -200,20 +238,25 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
         )}
 
-        {/* Horizontal Players Strip */}
-        <div className="max-w-6xl mx-auto px-3 pb-2.5 pt-1 flex items-center gap-2.5 overflow-x-auto no-scrollbar">
+        {/* Compact Multi-Row Players Grid (All players visible simultaneously, zero horizontal scroll) */}
+        <div className="max-w-6xl mx-auto px-2.5 pb-2 pt-1 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1.5">
           {gameState.players.map((p, idx) => {
-            const isTurn = idx === gameState.currentPlayerIndex && gameState.phase === 'playing';
+            const isTurn =
+              idx === gameState.currentPlayerIndex &&
+              gameState.phase === 'playing' &&
+              !p.isFinished;
             const isMe = p.id === myPlayerId;
             const playerReactions = reactions.filter((r) => r.playerId === p.id);
 
             return (
               <div
                 key={p.id}
-                className={`relative shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-2xl border transition-all ${
+                className={`relative flex items-center justify-between gap-1.5 px-2 py-1 text-xs rounded-lg border transition-all min-w-0 ${
                   isTurn
-                    ? 'bg-slate-800/95 border-amber-400 ring-2 ring-amber-400/50 shadow-lg'
-                    : 'bg-slate-900/70 border-slate-800'
+                    ? 'bg-slate-800/95 border-amber-400 ring-1 ring-amber-400/70 shadow-md'
+                    : p.isFinished
+                      ? 'bg-emerald-950/35 border-emerald-500/40 opacity-85'
+                      : 'bg-slate-900/75 border-slate-800'
                 }`}
               >
                 {/* Floating Emoji Reactions over Avatar */}
@@ -234,35 +277,49 @@ export const GameTable: React.FC<GameTableProps> = ({
                   </AnimatePresence>
                 </div>
 
-                <div className="relative shrink-0">
-                  <PlayerAvatar
-                    avatarId={p.avatarId}
-                    size="sm"
-                    className={isTurn ? 'ring-2 ring-amber-400' : 'ring-1 ring-white/15'}
-                  />
-                  {!p.connected && (
-                    <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-slate-950 border border-slate-700 flex items-center justify-center">
-                      <WifiOff className="w-2.5 h-2.5 text-amber-400" />
-                    </span>
-                  )}
-                </div>
-
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white max-w-[78px] truncate leading-tight">
-                    {p.name}
-                    {isMe ? ' (You)' : ''}
-                  </p>
-                  <div className="flex items-center gap-1.5 text-[11px] leading-tight mt-0.5">
-                    <span className="font-mono-num font-bold text-slate-300">
-                      {p.cardCount} {p.cardCount === 1 ? 'card' : 'cards'}
-                    </span>
-                    {isTurn && gameState.pendingDrawCount > 0 && (
-                      <span className="font-mono-num font-bold text-red-400">
-                        +{gameState.pendingDrawCount}
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="relative shrink-0">
+                    <PlayerAvatar
+                      avatarId={p.avatarId}
+                      size="xs"
+                      className={isTurn ? 'ring-2 ring-amber-400' : 'ring-1 ring-white/15'}
+                    />
+                    {!p.connected && (
+                      <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-slate-950 border border-slate-700 flex items-center justify-center">
+                        <WifiOff className="w-2 h-2 text-amber-400" />
                       </span>
                     )}
                   </div>
+
+                  <span className="font-semibold text-white truncate leading-tight">
+                    {p.name}
+                    {isMe ? '★' : ''}
+                  </span>
                 </div>
+
+                {p.isFinished && p.finishRank ? (
+                  <span
+                    className={`shrink-0 font-mono-num font-bold text-[10px] px-1.5 py-0.5 rounded-md ${
+                      p.finishRank === 1
+                        ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                        : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    }`}
+                  >
+                    {formatOrdinalRank(p.finishRank)}
+                    {p.finishRank === 1 ? ' 🏆' : ''}
+                  </span>
+                ) : (
+                  <span
+                    className={`shrink-0 font-mono-num font-bold text-[11px] px-1.5 py-0.5 rounded-md ${
+                      isTurn && gameState.pendingDrawCount > 0
+                        ? 'bg-red-500/20 text-red-300'
+                        : 'bg-slate-800 text-slate-200'
+                    }`}
+                  >
+                    {p.cardCount}
+                    {isTurn && gameState.pendingDrawCount > 0 ? `+${gameState.pendingDrawCount}` : ''}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -301,32 +358,45 @@ export const GameTable: React.FC<GameTableProps> = ({
 
         {/* Draw Pile + Discard Pile */}
         <div className="flex items-center justify-center gap-6 sm:gap-10">
-          {/* Draw Pile (Neutral — tap anytime on your turn to draw voluntarily) */}
+          {/* Draw Pile (Strict 1-card voluntary draw limit per turn) */}
           <div className="flex flex-col items-center gap-2">
             <div className="relative">
-              <div className="absolute top-1.5 left-1.5 w-24 h-36 sm:w-28 sm:h-40 rounded-2xl bg-slate-900 border border-slate-700 pointer-events-none" />
-              <div className="relative rounded-2xl">
+              <div className="absolute top-1.5 left-1.5 w-[84px] h-[124px] sm:w-28 sm:h-40 rounded-2xl bg-slate-900 border border-slate-700 pointer-events-none" />
+              <div className={`relative rounded-2xl transition-opacity ${isDrawLocked ? 'opacity-55' : ''}`}>
                 <UnoCardView
                   faceDown
                   size="lg"
                   onClick={
-                    isMyTurn && gameState.phase === 'playing' && !gameState.awaitingFirstWildColor
+                    isMyTurn &&
+                    gameState.phase === 'playing' &&
+                    !gameState.awaitingFirstWildColor &&
+                    !isDrawLocked
                       ? onDrawCard
                       : undefined
                   }
                 />
+                {isDrawLocked && (
+                  <div className="absolute inset-0 rounded-2xl bg-slate-950/55 flex items-center justify-center pointer-events-none">
+                    <span className="px-2 py-1 rounded-lg bg-slate-900/90 border border-slate-600 text-[10px] font-bold text-slate-200 flex items-center gap-1">
+                      <Lock className="w-3 h-3 text-amber-400" />
+                      <span>Drawn</span>
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
             <span className="text-[11px] font-mono-num text-slate-400">
               {gameState.pendingDrawCount > 0 && isMyTurn
                 ? `Tap to Draw +${gameState.pendingDrawCount}`
-                : `Draw (${gameState.drawPileCount})`}
+                : isDrawLocked
+                  ? 'Draw Locked'
+                  : `Draw (${gameState.drawPileCount})`}
             </span>
           </div>
 
           {/* Discard Pile */}
           <div className="flex flex-col items-center gap-2">
-            <div className="relative w-24 h-36 sm:w-28 sm:h-40 flex items-center justify-center">
+            <div className="relative w-[84px] h-[124px] sm:w-28 sm:h-40 flex items-center justify-center">
               {gameState.prevDiscard && (
                 <div className="absolute inset-0 -rotate-8 opacity-75 pointer-events-none">
                   <UnoCardView card={gameState.prevDiscard} size="lg" />
@@ -357,6 +427,20 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
         </div>
 
+        {/* Prominent Center Pass Turn CTA after 1-card draw */}
+        {isDrawLocked && (
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={onPassTurn}
+              className="min-h-[42px] px-5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-display font-extrabold text-sm flex items-center gap-2 shadow-lg transition-all cursor-pointer"
+            >
+              <SkipForward className="w-4 h-4" />
+              <span>Pass Turn</span>
+            </button>
+          </div>
+        )}
+
         {/* UNO / Catch Notification Banner with Player Avatar OR Standard Last Action */}
         {(() => {
           const noticePlayer = gameState.lastNoticePlayerId
@@ -366,19 +450,19 @@ export const GameTable: React.FC<GameTableProps> = ({
             const isCatch = gameState.lastNoticeKind === 'catch';
             return (
               <div
-                className={`mt-3 sm:mt-4 px-3 py-1.5 rounded-2xl border flex items-center gap-2 text-xs font-semibold max-w-md ${
+                className={`mt-3 px-3 py-1.5 rounded-2xl border flex items-center gap-2 text-xs font-semibold max-w-md ${
                   isCatch
                     ? 'bg-red-950/75 border-red-500/50 text-red-200'
                     : 'bg-amber-950/65 border-amber-400/50 text-amber-200'
                 }`}
               >
                 <PlayerAvatar avatarId={noticePlayer.avatarId} size="xs" />
-                <span className="truncate">{gameState.lastActionText}</span>
+                <span className="leading-snug">{gameState.lastActionText}</span>
               </div>
             );
           }
           return (
-            <p className="mt-3 sm:mt-4 text-xs text-slate-300 text-center max-w-md truncate px-2">
+            <p className="mt-3 text-xs text-slate-300 text-center max-w-md px-2 leading-snug">
               {gameState.lastActionText}
             </p>
           );
@@ -404,22 +488,13 @@ export const GameTable: React.FC<GameTableProps> = ({
             ))}
           </div>
 
-          {/* Always-Visible Static UNO! & CAUGHT! Buttons (ZERO highlights/animations) + Pass Turn */}
+          {/* Always-Visible UNO! (Strict Disabled, Zero Hints) & CAUGHT! (Red Alert on Vulnerable) */}
           <div className="flex items-center gap-2">
-            {isMyTurn && gameState.hasDrawnThisTurn && !gameState.rules.drawUntilPlayable && (
-              <button
-                type="button"
-                onClick={onPassTurn}
-                className="min-h-[40px] px-3.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold whitespace-nowrap transition-colors cursor-pointer"
-              >
-                Pass Turn
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onCallUno}
-              className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              disabled={!canCallUno}
+              className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:hover:bg-slate-800 border border-slate-700 text-slate-100 font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:cursor-default"
             >
               <Megaphone className="w-3.5 h-3.5 text-slate-300" />
               <span>UNO!</span>
@@ -428,29 +503,44 @@ export const GameTable: React.FC<GameTableProps> = ({
             <button
               type="button"
               onClick={onCatchUno}
-              className="min-h-[40px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              disabled={!hasCatchablePlayer}
+              className={`min-h-[40px] px-3.5 rounded-xl border font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                hasCatchablePlayer
+                  ? 'bg-red-600 text-white border-red-400 shadow-lg shadow-red-600/50 animate-pulse hover:bg-red-500 cursor-pointer'
+                  : 'bg-slate-800 border-slate-700 text-slate-100 cursor-default'
+              }`}
             >
-              <AlertTriangle className="w-3.5 h-3.5 text-slate-300" />
+              <AlertTriangle
+                className={`w-3.5 h-3.5 ${hasCatchablePlayer ? 'text-white' : 'text-slate-300'}`}
+              />
               <span>CAUGHT!</span>
             </button>
           </div>
         </div>
 
-        {/* Scrollable / Fanned Equal-Appearance Hand (No auto-highlighting or dimming) */}
-        <div className="w-full overflow-x-auto no-scrollbar px-4 pt-2 pb-1">
-          <div className="flex items-end justify-start sm:justify-center min-w-max mx-auto">
-            {myHand.map((card) => (
-              <div key={card.id} className={handOverlapClass}>
-                <UnoCardView
-                  card={card}
-                  size="md"
-                  shaking={shakingCardId === card.id}
-                  onClick={() => handleCardTap(card)}
-                />
-              </div>
-            ))}
+        {/* Zero-Scroll Multi-Row Equal-Appearance Hand OR Finished Spectator Banner */}
+        {myPlayer?.isFinished && gameState.phase === 'playing' ? (
+          <div className="px-4 py-5 text-center">
+            <p className="font-display font-bold text-sm sm:text-base text-amber-300">
+              🏆 You finished {formatOrdinalRank(myPlayer.finishRank ?? 1)}! Watching remaining players...
+            </p>
           </div>
-        </div>
+        ) : (
+          <div className="w-full px-1.5 sm:px-4 pt-1.5 pb-1">
+            <div className={`flex flex-wrap justify-center items-end mx-auto max-w-4xl ${handContainerGap}`}>
+              {myHand.map((card) => (
+                <div key={card.id} className={handCardWrapperClass}>
+                  <UnoCardView
+                    card={card}
+                    size={handCardSize}
+                    shaking={shakingCardId === card.id}
+                    onClick={() => handleCardTap(card)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </footer>
 
       {/* 4-Color Wild Picker Modal */}
@@ -490,8 +580,8 @@ export const GameTable: React.FC<GameTableProps> = ({
         </div>
       )}
 
-      {/* Victory Modal */}
-      {gameState.phase === 'finished' && winnerPlayer && (
+      {/* Final Match Standings Leaderboard Modal */}
+      {gameState.phase === 'finished' && (
         <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
           <motion.div
             initial={{ scale: 0.9, opacity: 0 }}
@@ -502,25 +592,66 @@ export const GameTable: React.FC<GameTableProps> = ({
               <Trophy className="w-8 h-8 text-amber-400" />
             </div>
             <h2 className="font-display font-black text-2xl sm:text-3xl text-white">
-              {winnerPlayer.id === myPlayerId ? 'You Won!' : `${winnerPlayer.name} Wins!`}
+              Final Match Standings
             </h2>
-            <p className="mt-1 text-xs text-slate-400">{gameState.lastActionText}</p>
+            <p className="mt-1 text-xs text-slate-400">
+              {winnerPlayer
+                ? winnerPlayer.id === myPlayerId
+                  ? 'You finished 1st! Great round!'
+                  : `${winnerPlayer.name} took 1st Place!`
+                : gameState.lastActionText}
+            </p>
 
-            {/* Final Card Counts */}
-            <div className="mt-5 bg-slate-800/70 border border-slate-700/70 rounded-2xl divide-y divide-slate-700/60 text-left">
-              {[...gameState.players]
-                .sort((a, b) => a.cardCount - b.cardCount)
-                .map((p) => (
-                  <div key={p.id} className="px-4 py-2.5 flex items-center justify-between text-sm">
+            {/* Full Leaderboard: 1st through Last Loser */}
+            <div className="mt-5 max-h-64 overflow-y-auto bg-slate-800/70 border border-slate-700/70 rounded-2xl divide-y divide-slate-700/60 text-left">
+              {rankedPlayers.map((p, idx) => {
+                const rank = p.finishRank ?? idx + 1;
+                const isFirst = rank === 1;
+                const isLoser = idx === rankedPlayers.length - 1 && rankedPlayers.length > 1;
+                return (
+                  <div
+                    key={p.id}
+                    className={`px-4 py-2.5 flex items-center justify-between text-sm ${
+                      isFirst ? 'bg-amber-400/10' : isLoser ? 'bg-red-950/20' : ''
+                    }`}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`font-mono-num font-bold text-xs w-10 shrink-0 ${
+                          isFirst
+                            ? 'text-amber-300'
+                            : isLoser
+                              ? 'text-red-300'
+                              : 'text-emerald-300'
+                        }`}
+                      >
+                        {formatOrdinalRank(rank)}
+                        {isFirst ? ' 🏆' : ''}
+                      </span>
                       <PlayerAvatar avatarId={p.avatarId} size="xs" />
-                      <span className="font-semibold text-white truncate">{p.name}</span>
+                      <span className="font-semibold text-white truncate">
+                        {p.name}
+                        {p.id === myPlayerId ? ' (You)' : ''}
+                      </span>
                     </div>
-                    <span className="font-mono-num text-xs text-slate-300 shrink-0">
-                      {p.cardCount === 0 ? 'Winner' : `${p.cardCount} left`}
+                    <span
+                      className={`font-mono-num text-xs shrink-0 ${
+                        isFirst
+                          ? 'text-amber-300 font-bold'
+                          : isLoser
+                            ? 'text-red-300 font-semibold'
+                            : 'text-slate-300'
+                      }`}
+                    >
+                      {isLoser
+                        ? `Loser (${p.cardCount} left)`
+                        : isFirst
+                          ? 'Champion'
+                          : 'Finished'}
                     </span>
                   </div>
-                ))}
+                );
+              })}
             </div>
 
             {isHost ? (

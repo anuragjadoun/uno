@@ -8,7 +8,6 @@ import {
   UserX,
   Plus,
   Layers,
-  Repeat,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -336,34 +335,17 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </button>
             </div>
 
-            {/* Draw Until Playable Toggle */}
+            {/* Strict 1-Card Draw Rule Info */}
             <div className="flex items-center justify-between gap-4 py-1 border-t border-slate-800/80 pt-3">
-              <div className="flex items-start gap-3">
-                <Repeat className="w-4 h-4 text-blue-400 mt-0.5 shrink-0" />
-                <div>
-                  <p className="text-sm font-semibold text-white">Draw Until Playable</p>
-                  <p className="text-xs text-slate-400">
-                    {gameState.rules.drawUntilPlayable
-                      ? 'Keep drawing until you find a playable card'
-                      : 'Draw 1 card and play if valid, otherwise pass'}
-                  </p>
-                </div>
+              <div>
+                <p className="text-sm font-semibold text-white">Draw Limit</p>
+                <p className="text-xs text-slate-400">
+                  Draw 1 card per turn, then play a valid card or tap Pass Turn
+                </p>
               </div>
-              <button
-                type="button"
-                disabled={!isHost}
-                onClick={() =>
-                  onUpdateRules({ drawUntilPlayable: !gameState.rules.drawUntilPlayable })
-                }
-                aria-pressed={gameState.rules.drawUntilPlayable}
-                className={`min-h-[40px] min-w-[64px] px-3 rounded-xl text-xs font-bold transition-colors shrink-0 ${
-                  gameState.rules.drawUntilPlayable
-                    ? 'bg-emerald-500 text-slate-950'
-                    : 'bg-slate-800 text-slate-400 border border-slate-700'
-                } ${!isHost ? 'opacity-80 cursor-default' : 'cursor-pointer'}`}
-              >
-                {gameState.rules.drawUntilPlayable ? 'ON' : 'OFF'}
-              </button>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 shrink-0">
+                1 Card
+              </span>
             </div>
 
             {/* Starting Cards Selector */}

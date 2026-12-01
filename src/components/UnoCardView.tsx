@@ -1,10 +1,12 @@
 import React from 'react';
 import type { CardColor, UnoCard } from '../types/uno';
 
+export type UnoCardSize = 'xxs' | 'xs' | 'sm' | 'md' | 'lg';
+
 interface UnoCardViewProps {
   card?: UnoCard;
   faceDown?: boolean;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  size?: UnoCardSize;
   shaking?: boolean;
   onClick?: () => void;
   className?: string;
@@ -32,11 +34,12 @@ const COLOR_STYLES: Record<
   },
 };
 
-const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', string> = {
-  xs: 'w-11 h-16 rounded-lg',
-  sm: 'w-16 h-24 rounded-xl',
+const SIZE_CLASSES: Record<UnoCardSize, string> = {
+  xxs: 'w-10 h-14 sm:w-12 sm:h-[68px] rounded-lg',
+  xs: 'w-11 h-16 sm:w-14 sm:h-20 rounded-lg',
+  sm: 'w-14 h-20 sm:w-16 sm:h-24 rounded-xl',
   md: 'w-[74px] h-[110px] sm:w-20 sm:h-[120px] rounded-xl',
-  lg: 'w-24 h-36 sm:w-28 sm:h-40 rounded-2xl',
+  lg: 'w-[84px] h-[124px] sm:w-28 sm:h-40 rounded-2xl',
 };
 
 function getCornerLabel(value: UnoCard['value']): string {
@@ -61,16 +64,23 @@ function CenterSymbol({
   size,
 }: {
   card: UnoCard;
-  size: 'xs' | 'sm' | 'md' | 'lg';
+  size: UnoCardSize;
 }) {
   const isLarge = size === 'lg';
+  const isExtraSmall = size === 'xxs';
   const isSmall = size === 'xs' || size === 'sm';
 
   if (card.value === 'wild') {
     return (
       <div
         className={`${
-          isLarge ? 'w-14 h-14' : isSmall ? 'w-8 h-8' : 'w-11 h-11'
+          isLarge
+            ? 'w-12 h-12 sm:w-14 sm:h-14'
+            : isExtraSmall
+              ? 'w-6 h-6'
+              : isSmall
+                ? 'w-7 h-7 sm:w-8 sm:h-8'
+                : 'w-11 h-11'
         } rounded-full overflow-hidden border-2 border-white shadow-inner grid grid-cols-2 grid-rows-2 -rotate-12`}
       >
         <div className="bg-red-500" />
@@ -82,21 +92,27 @@ function CenterSymbol({
   }
 
   if (card.value === 'wild4') {
-    const cardW = isLarge ? 'w-4 h-6' : isSmall ? 'w-2.5 h-3.5' : 'w-3 h-4.5';
+    const cardW = isLarge
+      ? 'w-3.5 h-5 sm:w-4 sm:h-6'
+      : isExtraSmall
+        ? 'w-1.5 h-2.5'
+        : isSmall
+          ? 'w-2 h-3 sm:w-2.5 sm:h-3.5'
+          : 'w-3 h-4.5';
     return (
       <div className="relative flex items-center justify-center w-full h-full">
         <div className="relative flex items-center justify-center">
           <span
-            className={`${cardW} rounded-[3px] bg-red-500 border border-white shadow -rotate-12 -translate-x-2 -translate-y-1`}
+            className={`${cardW} rounded-[2px] bg-red-500 border border-white shadow -rotate-12 -translate-x-1.5 -translate-y-0.5`}
           />
           <span
-            className={`${cardW} rounded-[3px] bg-blue-500 border border-white shadow rotate-6 -translate-x-0.5 -translate-y-2`}
+            className={`${cardW} rounded-[2px] bg-blue-500 border border-white shadow rotate-6 -translate-x-0.5 -translate-y-1`}
           />
           <span
-            className={`${cardW} rounded-[3px] bg-amber-400 border border-white shadow -rotate-6 translate-x-0.5 translate-y-1`}
+            className={`${cardW} rounded-[2px] bg-amber-400 border border-white shadow -rotate-6 translate-x-0.5 translate-y-0.5`}
           />
           <span
-            className={`${cardW} rounded-[3px] bg-emerald-500 border border-white shadow rotate-12 translate-x-2 translate-y-0`}
+            className={`${cardW} rounded-[2px] bg-emerald-500 border border-white shadow rotate-12 translate-x-1.5 translate-y-0`}
           />
         </div>
       </div>
@@ -104,7 +120,13 @@ function CenterSymbol({
   }
 
   if (card.value === 'skip') {
-    const iconDim = isLarge ? 'w-12 h-12' : isSmall ? 'w-6 h-6' : 'w-9 h-9';
+    const iconDim = isLarge
+      ? 'w-10 h-10 sm:w-12 sm:h-12'
+      : isExtraSmall
+        ? 'w-4 h-4'
+        : isSmall
+          ? 'w-5 h-5 sm:w-6 sm:h-6'
+          : 'w-9 h-9';
     return (
       <svg viewBox="0 0 24 24" className={`${iconDim} text-white drop-shadow`} fill="none">
         <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="2.8" />
@@ -114,7 +136,13 @@ function CenterSymbol({
   }
 
   if (card.value === 'reverse') {
-    const iconDim = isLarge ? 'w-12 h-12' : isSmall ? 'w-6 h-6' : 'w-9 h-9';
+    const iconDim = isLarge
+      ? 'w-10 h-10 sm:w-12 sm:h-12'
+      : isExtraSmall
+        ? 'w-4 h-4'
+        : isSmall
+          ? 'w-5 h-5 sm:w-6 sm:h-6'
+          : 'w-9 h-9';
     return (
       <svg viewBox="0 0 24 24" className={`${iconDim} text-white drop-shadow`} fill="none">
         <path
@@ -129,7 +157,13 @@ function CenterSymbol({
   }
 
   if (card.value === 'draw2') {
-    const txtSize = isLarge ? 'text-3xl' : isSmall ? 'text-lg' : 'text-2xl';
+    const txtSize = isLarge
+      ? 'text-2xl sm:text-3xl'
+      : isExtraSmall
+        ? 'text-xs'
+        : isSmall
+          ? 'text-base sm:text-lg'
+          : 'text-2xl';
     return (
       <span className={`font-display font-black ${txtSize} text-white tracking-tight drop-shadow`}>
         +2
@@ -137,13 +171,19 @@ function CenterSymbol({
     );
   }
 
-  const numSize = isLarge ? 'text-5xl' : isSmall ? 'text-2xl' : 'text-4xl';
+  const numSize = isLarge
+    ? 'text-4xl sm:text-5xl'
+    : isExtraSmall
+      ? 'text-base'
+      : isSmall
+        ? 'text-xl sm:text-2xl'
+        : 'text-4xl';
   const needsUnderline = card.value === '6' || card.value === '9';
 
   return (
     <span
       className={`font-display font-black ${numSize} text-white leading-none drop-shadow-[0_2px_2px_rgba(0,0,0,0.4)] ${
-        needsUnderline ? 'underline decoration-2 underline-offset-4' : ''
+        needsUnderline ? 'underline decoration-2 underline-offset-2' : ''
       }`}
     >
       {card.value}
@@ -199,8 +239,14 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
 
   const palette = COLOR_STYLES[card.color];
   const corner = getCornerLabel(card.value);
+  const isCompact = size === 'xxs' || size === 'xs';
   const cornerSize =
-    size === 'lg' ? 'text-sm' : size === 'xs' ? 'text-[9px]' : 'text-xs';
+    size === 'lg'
+      ? 'text-sm'
+      : size === 'xxs' || size === 'xs'
+        ? 'text-[10px]'
+        : 'text-xs';
+  const borderClass = isCompact ? 'border-2' : 'border-[3px]';
 
   return (
     <button
@@ -208,17 +254,21 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
       onClick={onClick}
       disabled={!onClick}
       aria-label={`${card.color} ${card.value}`}
-      className={`relative select-none text-left ${sizeCls} ${palette.bg} border-[3px] border-white shadow-lg overflow-hidden flex items-center justify-center transition-transform duration-150 ${
+      className={`relative select-none text-left ${sizeCls} ${palette.bg} ${borderClass} border-white shadow-lg overflow-hidden flex items-center justify-center transition-transform duration-150 ${
         shaking ? 'animate-card-shake' : ''
       } ${
         onClick ? 'cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70' : 'cursor-default'
       } ${className}`}
     >
       {/* Subtle inner card frame */}
-      <div className="absolute inset-1 rounded-[7px] border border-white/25 pointer-events-none" />
+      <div
+        className={`absolute ${isCompact ? 'inset-0.5 rounded-[5px]' : 'inset-1 rounded-[7px]'} border border-white/25 pointer-events-none`}
+      />
 
       {/* Center tilted UNO oval */}
-      <div className="relative w-[82%] h-[62%] rounded-[999px] border-2 border-white/80 bg-black/15 -rotate-24 flex items-center justify-center pointer-events-none">
+      <div
+        className={`relative w-[82%] h-[62%] rounded-[999px] ${isCompact ? 'border' : 'border-2'} border-white/80 bg-black/15 -rotate-24 flex items-center justify-center pointer-events-none`}
+      >
         <div className="rotate-24 flex items-center justify-center">
           <CenterSymbol card={card} size={size} />
         </div>
@@ -226,14 +276,14 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
 
       {/* Top-left corner index */}
       <span
-        className={`absolute top-1 left-1.5 font-display font-black ${cornerSize} text-white leading-none drop-shadow pointer-events-none`}
+        className={`absolute ${isCompact ? 'top-0.5 left-1' : 'top-1 left-1.5'} font-display font-black ${cornerSize} text-white leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] pointer-events-none`}
       >
         {corner}
       </span>
 
       {/* Bottom-right corner index */}
       <span
-        className={`absolute bottom-1 right-1.5 font-display font-black ${cornerSize} text-white leading-none rotate-180 drop-shadow pointer-events-none`}
+        className={`absolute ${isCompact ? 'bottom-0.5 right-1' : 'bottom-1 right-1.5'} font-display font-black ${cornerSize} text-white leading-none rotate-180 drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)] pointer-events-none`}
       >
         {corner}
       </span>
