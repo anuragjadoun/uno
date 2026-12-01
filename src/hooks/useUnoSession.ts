@@ -21,6 +21,7 @@ import {
   applyDrawCard,
   applyPassTurn,
   applyPlayCard,
+  applyPlayMultipleCards,
   generateId,
   generateRoomPin,
   getDeckCountForPlayers,
@@ -321,6 +322,16 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
 
       if (msg.type === 'play_card') {
         const res = applyPlayCard(match, playerId, msg.cardId, msg.chosenColor);
+        if (res.error) {
+          ch.send({ type: 'error_toast', message: res.error });
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'play_multi_cards') {
+        const res = applyPlayMultipleCards(match, playerId, msg.cardId);
         if (res.error) {
           ch.send({ type: 'error_toast', message: res.error });
           return;
@@ -1032,6 +1043,15 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
           broadcastHostState(res.match);
           return;
         }
+        if (msg.type === 'play_multi_cards') {
+          const res = applyPlayMultipleCards(match, myPlayerId, msg.cardId);
+          if (res.error) {
+            showToast(res.error);
+            return;
+          }
+          broadcastHostState(res.match);
+          return;
+        }
         if (msg.type === 'choose_first_wild_color') {
           const res = applyChooseFirstWildColor(match, myPlayerId, msg.chosenColor);
           if (res.error) {
@@ -1213,6 +1233,13 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     [sendAction]
   );
 
+  const playMultiCards = useCallback(
+    (cardId: string) => {
+      sendAction({ type: 'play_multi_cards', cardId });
+    },
+    [sendAction]
+  );
+
   const chooseFirstWildColor = useCallback(
     (chosenColor: CardColor) => {
       sendAction({ type: 'choose_first_wild_color', chosenColor });
@@ -1283,6 +1310,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     updateNameInLobby,
     updateAvatarInLobby,
     playCard,
+    playMultiCards,
     chooseFirstWildColor,
     drawCard,
     passTurn,

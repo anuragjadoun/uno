@@ -58,6 +58,7 @@ export default function App() {
     updateNameInLobby,
     updateAvatarInLobby,
     playCard,
+    playMultiCards,
     chooseFirstWildColor,
     drawCard,
     passTurn,
@@ -209,6 +210,7 @@ export default function App() {
           muted={muted}
           onToggleMute={handleToggleMute}
           onPlayCard={playCard}
+          onPlayMultiCards={playMultiCards}
           onChooseFirstWildColor={chooseFirstWildColor}
           onDrawCard={drawCard}
           onPassTurn={passTurn}

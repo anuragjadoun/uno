@@ -138,6 +138,10 @@ export function isSpecialCard(card: UnoCard): boolean {
   );
 }
 
+export function isNumberCard(card: UnoCard): boolean {
+  return !isSpecialCard(card) && card.color !== 'wild';
+}
+
 export function formatCardLabel(card: UnoCard): string {
   const colorMap: Record<string, string> = {
     red: 'Red',
@@ -241,7 +245,11 @@ function drawFromPiles(
         break;
       }
       const topCard = currentDiscard[currentDiscard.length - 1];
-      const recyclable = currentDiscard.slice(0, -1);
+      const recyclable = currentDiscard.slice(0, -1).map((c) =>
+        c.value === 'wild' || c.value === 'wild4'
+          ? { ...c, color: 'wild' as const }
+          : c
+      );
       currentDraw = fisherYatesShuffle(recyclable);
       currentDiscard = [topCard];
       reshuffled = true;
@@ -473,6 +481,7 @@ export function applyPlayCard(
 
   const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
   const actor = players[currentIdx];
+  const initialHandLength = actor.hand.length;
   actor.hand.splice(cardIdx, 1);
   actor.cardCount = actor.hand.length;
 
@@ -569,8 +578,11 @@ export function applyPlayCard(
   } else if (actor.hand.length === 1) {
     if (actor.calledUno) {
       actor.unoVulnerable = false;
-    } else {
+    } else if (initialHandLength === 2) {
       actor.unoVulnerable = true;
+      actor.calledUno = false;
+    } else {
+      actor.unoVulnerable = false;
       actor.calledUno = false;
     }
   } else {
@@ -661,6 +673,169 @@ export function applyPlayCard(
     },
   };
 
+  return { match: syncPublicPlayers(updated) };
+}
+
+export function applyPlayMultipleCards(
+  match: HostMatchState,
+  playerId: string,
+  cardId: string
+): { match: HostMatchState; error?: string } {
+  const { publicState } = match;
+  if (publicState.phase !== 'playing') {
+    return { match, error: 'Match is not active' };
+  }
+
+  const currentIdx = publicState.currentPlayerIndex;
+  const currentPlayer = match.players[currentIdx];
+  if (!currentPlayer || currentPlayer.id !== playerId || currentPlayer.isFinished) {
+    return { match, error: 'Wait for your turn' };
+  }
+
+  const clickedCard = currentPlayer.hand.find((c) => c.id === cardId);
+  if (!clickedCard) {
+    return { match, error: 'Card not found in hand' };
+  }
+
+  if (!isNumberCard(clickedCard)) {
+    return { match, error: 'Only normal number cards (0–9) can be multi-dropped!' };
+  }
+
+  const valid = isCardPlayable(
+    clickedCard,
+    publicState.topDiscard,
+    publicState.activeColor,
+    publicState.pendingDrawCount,
+    publicState.pendingDrawType,
+    publicState.rules,
+    publicState.awaitingFirstWildColor
+  );
+
+  if (!valid) {
+    return { match, error: "Doesn't match! Pick another card or draw." };
+  }
+
+  const matchingOtherCards = currentPlayer.hand.filter(
+    (c) =>
+      c.id !== clickedCard.id &&
+      c.color === clickedCard.color &&
+      c.value === clickedCard.value
+  );
+
+  if (matchingOtherCards.length === 0) {
+    return { match, error: 'Need 2 or more identical number cards to multi-drop' };
+  }
+
+  const droppedCards = [...matchingOtherCards, clickedCard];
+  const dropIds = new Set(droppedCards.map((c) => c.id));
+  const dropCount = droppedCards.length;
+
+  const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
+  const actor = players[currentIdx];
+  const initialHandLength = actor.hand.length;
+
+  actor.hand = actor.hand.filter((c) => !dropIds.has(c.id));
+  actor.cardCount = actor.hand.length;
+
+  const discardPile = [...match.discardPile, ...droppedCards];
+  const drawPile = [...match.drawPile];
+  const nextActiveColor = clickedCard.color as CardColor;
+  const cardLabel = formatCardLabel(clickedCard);
+
+  // Player drops to 0 cards on standard number cards -> legal finish!
+  if (actor.hand.length === 0) {
+    const finishedRankings = [...publicState.finishedRankings, actor.id];
+    const rank = finishedRankings.length;
+    actor.isFinished = true;
+    actor.finishRank = rank;
+    actor.calledUno = false;
+    actor.unoVulnerable = false;
+
+    const remainingActive = players.filter((p) => !p.isFinished);
+
+    if (remainingActive.length <= 1) {
+      if (remainingActive.length === 1) {
+        const loser = remainingActive[0];
+        const loserRank = finishedRankings.length + 1;
+        loser.isFinished = true;
+        loser.finishRank = loserRank;
+        loser.calledUno = false;
+        loser.unoVulnerable = false;
+        finishedRankings.push(loser.id);
+      }
+
+      const finished: HostMatchState = {
+        players,
+        drawPile,
+        discardPile,
+        publicState: {
+          ...publicState,
+          phase: 'finished',
+          finishedRankings,
+          winnerId: finishedRankings[0] ?? actor.id,
+          activeColor: nextActiveColor,
+          pendingDrawCount: 0,
+          pendingDrawType: null,
+          hasDrawnThisTurn: false,
+          lastActionText: `🏆 ${actor.name} dropped ${dropCount}x ${cardLabel} and finished ${formatOrdinalRank(rank)}! Match complete!`,
+          lastNoticePlayerId: null,
+          lastNoticeKind: null,
+          lastSoundEvent: 'victory',
+          turnNonce: publicState.turnNonce + 1,
+        },
+      };
+      return { match: syncPublicPlayers(finished) };
+    }
+
+    const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+    const updated: HostMatchState = {
+      players,
+      drawPile,
+      discardPile,
+      publicState: {
+        ...publicState,
+        currentPlayerIndex: nextIndex,
+        activeColor: nextActiveColor,
+        pendingDrawCount: 0,
+        pendingDrawType: null,
+        hasDrawnThisTurn: false,
+        finishedRankings,
+        winnerId: finishedRankings[0] ?? null,
+        lastActionText: `🏆 ${actor.name} dropped ${dropCount}x ${cardLabel} and finished #${rank}! Match continues...`,
+        lastNoticePlayerId: null,
+        lastNoticeKind: null,
+        lastSoundEvent: 'rankup',
+        turnNonce: publicState.turnNonce + 1,
+      },
+    };
+    return { match: syncPublicPlayers(updated) };
+  }
+
+  // UNO edge-case safety: only vulnerable if started with exact 2 cards (impossible for >=2 multi-drop to leave 1)
+  if (actor.hand.length === 1 && initialHandLength === 2 && !actor.calledUno) {
+    actor.unoVulnerable = true;
+  } else {
+    actor.calledUno = false;
+    actor.unoVulnerable = false;
+  }
+
+  const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+  const updated: HostMatchState = {
+    players,
+    drawPile,
+    discardPile,
+    publicState: {
+      ...publicState,
+      currentPlayerIndex: nextIndex,
+      activeColor: nextActiveColor,
+      hasDrawnThisTurn: false,
+      lastActionText: `${actor.name} dropped ${dropCount}x ${cardLabel} together!`,
+      lastNoticePlayerId: null,
+      lastNoticeKind: null,
+      lastSoundEvent: 'card',
+      turnNonce: publicState.turnNonce + 1,
+    },
+  };
   return { match: syncPublicPlayers(updated) };
 }
 

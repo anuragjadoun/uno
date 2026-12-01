@@ -19,7 +19,7 @@ import type {
   ReactionEmoji,
   UnoCard,
 } from '../types/uno';
-import { formatOrdinalRank, isCardPlayable } from '../utils/unoEngine';
+import { formatOrdinalRank, isCardPlayable, isNumberCard } from '../utils/unoEngine';
 import { UnoCardView, type UnoCardSize } from './UnoCardView';
 import { PlayerAvatar } from './PlayerAvatar';
 
@@ -33,6 +33,7 @@ interface GameTableProps {
   muted: boolean;
   onToggleMute: () => void;
   onPlayCard: (cardId: string, chosenColor?: CardColor) => void;
+  onPlayMultiCards: (cardId: string) => void;
   onChooseFirstWildColor: (chosenColor: CardColor) => void;
   onDrawCard: () => void;
   onPassTurn: () => void;
@@ -71,6 +72,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   muted,
   onToggleMute,
   onPlayCard,
+  onPlayMultiCards,
   onChooseFirstWildColor,
   onDrawCard,
   onPassTurn,
@@ -136,6 +138,49 @@ export const GameTable: React.FC<GameTableProps> = ({
     }
 
     onPlayCard(card.id);
+  };
+
+  const handleCardLongPress = (card: UnoCard): boolean => {
+    if (gameState.phase !== 'playing' || myPlayer?.isFinished) return false;
+    if (!isMyTurn) {
+      onInvalidTap('Wait for your turn');
+      return true;
+    }
+
+    const valid = isCardPlayable(
+      card,
+      gameState.topDiscard,
+      gameState.activeColor,
+      gameState.pendingDrawCount,
+      gameState.pendingDrawType,
+      gameState.rules,
+      gameState.awaitingFirstWildColor
+    );
+
+    if (!valid) {
+      triggerShake(card.id);
+      onInvalidTap("Doesn't match! Pick another card or draw.");
+      return true;
+    }
+
+    const matchingCount = myHand.filter(
+      (c) => c.color === card.color && c.value === card.value
+    ).length;
+
+    if (!isNumberCard(card)) {
+      if (matchingCount >= 2) {
+        onInvalidTap('Only normal number cards (0–9) can be multi-dropped!');
+        return true;
+      }
+      return false;
+    }
+
+    if (matchingCount < 2) {
+      return false;
+    }
+
+    onPlayMultiCards(card.id);
+    return true;
   };
 
   const handleWildPick = (color: CardColor) => {
@@ -535,6 +580,7 @@ export const GameTable: React.FC<GameTableProps> = ({
                     size={handCardSize}
                     shaking={shakingCardId === card.id}
                     onClick={() => handleCardTap(card)}
+                    onLongPress={() => handleCardLongPress(card)}
                   />
                 </div>
               ))}

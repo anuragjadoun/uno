@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { CardColor, UnoCard } from '../types/uno';
 
 export type UnoCardSize = 'xxs' | 'xs' | 'sm' | 'md' | 'lg';
@@ -9,6 +9,7 @@ interface UnoCardViewProps {
   size?: UnoCardSize;
   shaking?: boolean;
   onClick?: () => void;
+  onLongPress?: () => boolean | void;
   className?: string;
   activeWildColor?: CardColor;
 }
@@ -197,9 +198,30 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
   size = 'md',
   shaking = false,
   onClick,
+  onLongPress,
   className = '',
   activeWildColor,
 }) => {
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressConsumedRef = useRef(false);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    pointerStartRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+    };
+  }, []);
+
   const sizeCls = SIZE_CLASSES[size];
   const interactiveCls = onClick
     ? 'cursor-pointer active:scale-95 transition-transform duration-150'
@@ -209,6 +231,7 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
     return (
       <div
         onClick={onClick}
+        onContextMenu={(e) => e.preventDefault()}
         role={onClick ? 'button' : undefined}
         tabIndex={onClick ? 0 : undefined}
         onKeyDown={
@@ -221,7 +244,7 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
               }
             : undefined
         }
-        className={`relative select-none ${sizeCls} bg-slate-950 border-[3px] border-white/90 shadow-xl overflow-hidden flex items-center justify-center ${interactiveCls} ${className}`}
+        className={`relative card-no-callout ${sizeCls} bg-slate-950 border-[3px] border-white/90 shadow-xl overflow-hidden flex items-center justify-center ${interactiveCls} ${className}`}
       >
         <div className="absolute inset-1 rounded-lg bg-gradient-to-br from-slate-800 to-slate-950 border border-white/10" />
         <div className="relative w-[82%] h-[58%] rounded-[999px] bg-gradient-to-br from-red-600 to-red-700 -rotate-24 flex items-center justify-center shadow-inner border border-amber-300/40">
@@ -248,13 +271,52 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
         : 'text-xs';
   const borderClass = isCompact ? 'border-2' : 'border-[3px]';
 
+  const handlePointerDown: React.PointerEventHandler<HTMLButtonElement> = (e) => {
+    if (!onLongPress) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    clearLongPress();
+    longPressConsumedRef.current = false;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
+
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      pointerStartRef.current = null;
+      const handled = onLongPress();
+      longPressConsumedRef.current = handled !== false;
+    }, 450);
+  };
+
+  const handlePointerMove: React.PointerEventHandler<HTMLButtonElement> = (e) => {
+    if (!pointerStartRef.current) return;
+    const dx = e.clientX - pointerStartRef.current.x;
+    const dy = e.clientY - pointerStartRef.current.y;
+    if (Math.hypot(dx, dy) > 10) {
+      clearLongPress();
+    }
+  };
+
+  const handleClick = () => {
+    if (longPressConsumedRef.current) {
+      longPressConsumedRef.current = false;
+      return;
+    }
+    onClick?.();
+  };
+
   return (
     <button
       type="button"
-      onClick={onClick}
-      disabled={!onClick}
+      onClick={onClick ? handleClick : undefined}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={clearLongPress}
+      onPointerCancel={clearLongPress}
+      onPointerLeave={clearLongPress}
+      onContextMenu={(e) => e.preventDefault()}
+      disabled={!onClick && !onLongPress}
       aria-label={`${card.color} ${card.value}`}
-      className={`relative select-none text-left ${sizeCls} ${palette.bg} ${borderClass} border-white shadow-lg overflow-hidden flex items-center justify-center transition-transform duration-150 ${
+      className={`relative card-no-callout text-left ${sizeCls} ${palette.bg} ${borderClass} border-white shadow-lg overflow-hidden flex items-center justify-center transition-transform duration-150 ${
         shaking ? 'animate-card-shake' : ''
       } ${
         onClick ? 'cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70' : 'cursor-default'

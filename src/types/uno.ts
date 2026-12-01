@@ -126,6 +126,10 @@ export type ClientToHostMessage =
       chosenColor?: CardColor;
     }
   | {
+      type: 'play_multi_cards';
+      cardId: string;
+    }
+  | {
       type: 'choose_first_wild_color';
       chosenColor: CardColor;
     }
