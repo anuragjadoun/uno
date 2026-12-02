@@ -374,6 +374,31 @@ export const RulesModal: React.FC<RulesModalProps> = ({ isOpen, onClose }) => {
                   <strong className="text-[#FBBF24]">Example:</strong> You drop from 2 cards to 1 without tapping UNO! → Your friend taps the red CAUGHT! button → You immediately draw +7 cards!
                 </div>
               </div>
+
+              {/* 3. False UNO! + Stack Draw (+1 Penalty) */}
+              <div className="bg-[#16080C]/90 border border-red-500/25 rounded-2xl p-4 space-y-3 md:col-span-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display font-bold text-sm text-white">
+                    3. False <span className="font-mono">UNO!</span> + Stack Draw (+1 Penalty)
+                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-2 py-0.5 rounded-lg bg-[#200A10] border border-red-500/30 text-[10px] font-bold text-rose-200 flex items-center gap-1">
+                      <Megaphone className="w-3 h-3 text-rose-300" />
+                      <span>UNO!</span>
+                    </span>
+                    <UnoCardView card={{ id: 'rule_d3', color: 'red', value: '1' }} size="xxs" />
+                    <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold shadow">
+                      +1
+                    </span>
+                  </div>
+                </div>
+                <p className="text-xs text-rose-200/80 leading-relaxed">
+                  If you have 2 cards, press <strong>UNO!</strong>, and then draw from the stack instead of playing a card, you get +1 extra penalty card (2 cards total) and your UNO! call is cancelled.
+                </p>
+                <div className="p-2.5 rounded-xl bg-amber-950/40 border border-[#FBBF24]/50 text-[11px] text-amber-200">
+                  <strong className="text-[#FBBF24]">Example:</strong> You hold 2 cards, tap UNO!, and then tap the Draw Pile—you immediately receive 1 drawn card + 1 penalty card (4 cards total)!
+                </div>
+              </div>
             </div>
           </section>
         </div>

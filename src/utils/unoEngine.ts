@@ -1191,7 +1191,11 @@ export function applyDrawCard(
     return { match, error: 'Draw Pile locked — play a card or tap Pass Turn' };
   }
 
-  const res = drawFromPiles(match.drawPile, match.discardPile, 1);
+  const actor = players[currentIdx];
+  const isFalseUnoCallDraw = actor.hand.length === 2 && actor.calledUno;
+  const drawCount = isFalseUnoCallDraw ? 2 : 1;
+
+  const res = drawFromPiles(match.drawPile, match.discardPile, drawCount);
   if (res.drawn.length === 0) {
     if (players[currentIdx].hand.length >= 2) {
       players[currentIdx].calledUno = false;
@@ -1218,8 +1222,17 @@ export function applyDrawCard(
     return { match: syncPublicPlayers(updated) };
   }
 
-  players[currentIdx].hand.push(res.drawn[0]);
+  players[currentIdx].hand.push(...res.drawn);
   players[currentIdx] = normalizeUnoFlags(players[currentIdx]);
+  if (isFalseUnoCallDraw) {
+    players[currentIdx].calledUno = false;
+    players[currentIdx].unoVulnerable = false;
+  }
+
+  const actionText = isFalseUnoCallDraw
+    ? `${players[currentIdx].name} called UNO! but drew from the stack — got +1 penalty card!`
+    : `${players[currentIdx].name} drew 1 card`;
+  const soundEvent = isFalseUnoCallDraw ? 'catch' : (res.reshuffled ? 'shuffle' : 'card');
 
   const updated: HostMatchState = {
     players,
@@ -1228,10 +1241,11 @@ export function applyDrawCard(
     publicState: {
       ...publicState,
       hasDrawnThisTurn: true,
-      lastActionText: `${players[currentIdx].name} drew 1 card`,
-      lastNoticePlayerId: null,
-      lastNoticeKind: null,
-      lastSoundEvent: res.reshuffled ? 'shuffle' : 'card',
+      unoOffender: null,
+      lastActionText: actionText,
+      lastNoticePlayerId: isFalseUnoCallDraw ? players[currentIdx].id : null,
+      lastNoticeKind: isFalseUnoCallDraw ? 'catch' : null,
+      lastSoundEvent: soundEvent,
       turnNonce: publicState.turnNonce + 1,
     },
   };
