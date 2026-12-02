@@ -123,6 +123,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
   // Isolated Online transport refs
   const onlineHostRef = useRef<OnlineHostHandle | null>(null);
   const onlineGuestRef = useRef<OnlineGuestHandle | null>(null);
+  const onlineConnectionsRef = useRef<Map<string, DataConnection>>(new Map());
   const onlineErrorNonceRef = useRef<number>(0);
   const onlineKickedSessionsRef = useRef<Record<string, string>>({});
   const onlineLatestReactionRef = useRef<ActiveReaction | null>(null);
@@ -492,6 +493,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
             players,
             publicState: {
               ...match.publicState,
+              deckCount: getDeckCountForPlayers(players.length),
               lastActionText: `${existing.name} reconnected`,
             },
           });
@@ -754,6 +756,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       onlineHostRef.current = null;
       handle.close().catch(() => {});
     }
+    onlineConnectionsRef.current.clear();
     if (onlineGuestRef.current) {
       const handle = onlineGuestRef.current;
       onlineGuestRef.current = null;
@@ -895,6 +898,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         createOnlineHostRoom({
           preferredCode: restorePin || undefined,
           initialState: buildOnlinePayload(syncedInitial),
+          connectionsRef: onlineConnectionsRef,
           onAction: handleOnlineAction,
           onGuestDisconnect: (disconnectedSessionId) => {
             const current = hostMatchRef.current;

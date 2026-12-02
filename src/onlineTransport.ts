@@ -8,17 +8,15 @@ import type {
 import { cryptoRandomInt } from './utils/unoEngine';
 
 const ONLINE_PEER_PREFIX = 'letsplayuno-online-';
-const HEARTBEAT_INTERVAL_MS = 3000;
-const HEARTBEAT_TIMEOUT_MS = 12000;
+const HEARTBEAT_INTERVAL_MS = 5000;
+const HEARTBEAT_TIMEOUT_MS = 15000;
 
 const ONLINE_RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
-    { urls: 'stun:global.stun.twilio.com:3478' },
   ],
-  iceCandidatePoolSize: 6,
+  iceCandidatePoolSize: 4,
 };
 
 export interface OnlineSyncedState {
@@ -67,6 +65,7 @@ function sanitizeOnlineState(state: OnlineSyncedState): OnlineSyncedState {
 
 export interface OnlineHostHandle {
   roomCode: string;
+  connectionsRef: { current: Map<string, DataConnection> };
   publishState: (state: OnlineSyncedState) => Promise<void>;
   close: () => Promise<void>;
 }
@@ -80,6 +79,7 @@ export interface OnlineGuestHandle {
 export function createOnlineHostRoom(options: {
   preferredCode?: string;
   initialState: OnlineSyncedState;
+  connectionsRef?: { current: Map<string, DataConnection> };
   onAction: (sessionId: string, msg: ClientToHostMessage) => void;
   onGuestDisconnect: (sessionId: string) => void;
   onConnectionChange: (connected: boolean) => void;
@@ -90,37 +90,52 @@ export function createOnlineHostRoom(options: {
     let currentPeer: Peer | null = null;
     let latestState = sanitizeOnlineState(options.initialState);
 
-    const connMeta = new Map<
-      DataConnection,
-      { sessionId: string | null; lastSeenAt: number }
-    >();
+    const connectionsRef = options.connectionsRef || {
+      current: new Map<string, DataConnection>(),
+    };
+    const lastSeenMap = new Map<string, number>();
+    const sessionByPeer = new Map<string, string>();
+    const peerBySession = new Map<string, string>();
 
     const heartbeatTimer = window.setInterval(() => {
       if (closed) return;
       const now = Date.now();
-      for (const [conn, meta] of connMeta.entries()) {
-        if (!conn.open) continue;
-        if (now - meta.lastSeenAt > HEARTBEAT_TIMEOUT_MS) {
+      for (const [peerId, conn] of connectionsRef.current.entries()) {
+        if (!conn || !conn.open) {
+          connectionsRef.current.delete(peerId);
+          lastSeenMap.delete(peerId);
+          continue;
+        }
+        const lastSeen = lastSeenMap.get(peerId) ?? now;
+        if (now - lastSeen > HEARTBEAT_TIMEOUT_MS) {
           try {
             conn.close();
           } catch {
             // ignore
+          }
+          connectionsRef.current.delete(peerId);
+          lastSeenMap.delete(peerId);
+          const sessId = sessionByPeer.get(peerId);
+          sessionByPeer.delete(peerId);
+          if (sessId && peerBySession.get(sessId) === peerId) {
+            peerBySession.delete(sessId);
+            options.onGuestDisconnect(sessId);
           }
           continue;
         }
         try {
           conn.send({ type: '__hb_ping', t: now } satisfies OnlineWireMessage);
         } catch {
-          // ignore
+          // isolated error handling
         }
       }
     }, HEARTBEAT_INTERVAL_MS);
 
     const cleanupPeer = () => {
       window.clearInterval(heartbeatTimer);
-      for (const conn of connMeta.keys()) {
+      for (const conn of connectionsRef.current.values()) {
         try {
-          if (conn.open) {
+          if (conn && conn.open) {
             conn.send({ type: '__room_closed' } satisfies OnlineWireMessage);
           }
           conn.close();
@@ -128,7 +143,10 @@ export function createOnlineHostRoom(options: {
           // ignore
         }
       }
-      connMeta.clear();
+      connectionsRef.current.clear();
+      lastSeenMap.clear();
+      sessionByPeer.clear();
+      peerBySession.clear();
       if (currentPeer) {
         try {
           currentPeer.destroy();
@@ -162,6 +180,7 @@ export function createOnlineHostRoom(options: {
           settled = true;
           resolve({
             roomCode: attemptCode,
+            connectionsRef,
             publishState: async (nextState: OnlineSyncedState) => {
               if (closed) return;
               latestState = sanitizeOnlineState({
@@ -175,13 +194,16 @@ export function createOnlineHostRoom(options: {
                 type: '__online_state',
                 state: latestState,
               };
-              for (const conn of connMeta.keys()) {
-                if (conn.open) {
+              for (const [peerId, conn] of connectionsRef.current.entries()) {
+                if (conn && conn.open) {
                   try {
                     conn.send(packet);
                   } catch {
-                    // ignore
+                    // isolated error handling: one player's slow network never blocks others
                   }
+                } else {
+                  connectionsRef.current.delete(peerId);
+                  lastSeenMap.delete(peerId);
                 }
               }
             },
@@ -204,45 +226,61 @@ export function createOnlineHostRoom(options: {
           return;
         }
 
-        const meta = { sessionId: null as string | null, lastSeenAt: Date.now() };
-        connMeta.set(conn, meta);
+        const peerId = conn.peer;
+        connectionsRef.current.set(peerId, conn);
+        lastSeenMap.set(peerId, Date.now());
 
         const handleDisconnect = () => {
-          const existing = connMeta.get(conn);
-          connMeta.delete(conn);
-          if (closed || !existing?.sessionId) return;
-
-          // Only fire disconnect if no newer open connection holds this sessionId
-          for (const [otherConn, otherMeta] of connMeta.entries()) {
-            if (otherMeta.sessionId === existing.sessionId && otherConn.open) {
-              return;
+          connectionsRef.current.delete(peerId);
+          lastSeenMap.delete(peerId);
+          const sessId = sessionByPeer.get(peerId);
+          sessionByPeer.delete(peerId);
+          if (sessId && peerBySession.get(sessId) === peerId) {
+            peerBySession.delete(sessId);
+            if (!closed) {
+              options.onGuestDisconnect(sessId);
             }
           }
-          options.onGuestDisconnect(existing.sessionId);
         };
 
         conn.on('open', () => {
-          meta.lastSeenAt = Date.now();
+          connectionsRef.current.set(peerId, conn);
+          lastSeenMap.set(peerId, Date.now());
           if (latestState) {
-            try {
-              conn.send({
-                type: '__online_state',
-                state: latestState,
-              } satisfies OnlineWireMessage);
-            } catch {
-              // ignore
+            if (conn && conn.open) {
+              try {
+                conn.send({
+                  type: '__online_state',
+                  state: latestState,
+                } satisfies OnlineWireMessage);
+              } catch {
+                // ignore
+              }
+            }
+            const packet: OnlineWireMessage = {
+              type: '__online_state',
+              state: latestState,
+            };
+            for (const [otherPeerId, otherConn] of connectionsRef.current.entries()) {
+              if (otherPeerId !== peerId && otherConn && otherConn.open) {
+                try {
+                  otherConn.send(packet);
+                } catch {
+                  // ignore
+                }
+              }
             }
           }
         });
 
         conn.on('data', (raw) => {
           if (closed) return;
-          meta.lastSeenAt = Date.now();
+          lastSeenMap.set(peerId, Date.now());
           const packet = raw as OnlineWireMessage;
           if (!packet || typeof packet !== 'object') return;
 
           if (packet.type === '__hb_ping') {
-            if (conn.open) {
+            if (conn && conn.open) {
               try {
                 conn.send({ type: '__hb_pong', t: packet.t } satisfies OnlineWireMessage);
               } catch {
@@ -257,19 +295,25 @@ export function createOnlineHostRoom(options: {
           }
 
           if (packet.type === '__online_action' && packet.sessionId && packet.msg) {
-            meta.sessionId = packet.sessionId;
+            sessionByPeer.set(peerId, packet.sessionId);
+
             // Evict stale duplicate connections for this same sessionId
-            for (const [otherConn, otherMeta] of connMeta.entries()) {
-              if (otherConn !== conn && otherMeta.sessionId === packet.sessionId) {
-                otherMeta.sessionId = null;
-                connMeta.delete(otherConn);
+            const previousPeerId = peerBySession.get(packet.sessionId);
+            if (previousPeerId && previousPeerId !== peerId) {
+              const prevConn = connectionsRef.current.get(previousPeerId);
+              connectionsRef.current.delete(previousPeerId);
+              lastSeenMap.delete(previousPeerId);
+              sessionByPeer.delete(previousPeerId);
+              if (prevConn && prevConn.open) {
                 try {
-                  otherConn.close();
+                  prevConn.close();
                 } catch {
                   // ignore
                 }
               }
             }
+            peerBySession.set(packet.sessionId, peerId);
+
             options.onAction(packet.sessionId, packet.msg);
           }
         });
@@ -480,11 +524,17 @@ export function joinOnlineGuestRoom(options: {
                 if (!activeConn || !activeConn.open) {
                   throw new Error('Reconnecting to Online Room...');
                 }
-                activeConn.send({
-                  type: '__online_action',
-                  sessionId: options.sessionId,
-                  msg,
-                } satisfies OnlineWireMessage);
+                if (activeConn && activeConn.open) {
+                  try {
+                    activeConn.send({
+                      type: '__online_action',
+                      sessionId: options.sessionId,
+                      msg,
+                    } satisfies OnlineWireMessage);
+                  } catch {
+                    // isolated send error
+                  }
+                }
               },
               close: async () => {
                 cleanupAll();
