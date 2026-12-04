@@ -51,6 +51,7 @@ export default function App() {
     myPlayerId,
     myHand,
     reactions,
+    chatMessages,
     offlineSlot,
     offlineGuestAnswer,
     createTable,
@@ -69,11 +70,13 @@ export default function App() {
     playCard,
     playMultiCards,
     chooseFirstWildColor,
+    resolveColorRoulette,
     drawCard,
     passTurn,
     callUno,
     catchUno,
     sendReaction,
+    sendChatMessage,
   } = session;
 
   // Handle ?room=XXXX (LAN) or ?room=XXXXXXXX (Online) auto-join on initial load
@@ -233,6 +236,7 @@ export default function App() {
           myPlayerId={myPlayerId}
           myHand={myHand}
           reactions={reactions}
+          chatMessages={chatMessages}
           isHost={role === 'host'}
           isReconnecting={status === 'reconnecting'}
           muted={muted}
@@ -240,12 +244,14 @@ export default function App() {
           onPlayCard={playCard}
           onPlayMultiCards={playMultiCards}
           onChooseFirstWildColor={chooseFirstWildColor}
+          onResolveColorRoulette={resolveColorRoulette}
           onDrawCard={drawCard}
           onPassTurn={passTurn}
           onCallUno={callUno}
           onCatchUno={catchUno}
           onInvalidTap={(msg) => setLocalToast(msg)}
           onSendReaction={sendReaction}
+          onSendChat={sendChatMessage}
           onPlayAgain={startGame}
           onReturnToLobby={returnToLobby}
           onRequestLeave={() => setConfirmLeaveOpen(true)}

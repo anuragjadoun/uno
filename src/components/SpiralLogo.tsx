@@ -5,7 +5,7 @@ interface SpiralLogoProps {
   className?: string;
 }
 
-export const SpiralLogo: React.FC<SpiralLogoProps> = ({
+export const SpiralLogo: React.FC<SpiralLogoProps> = React.memo(({
   size = 64,
   className = '',
 }) => {
@@ -52,4 +52,5 @@ export const SpiralLogo: React.FC<SpiralLogoProps> = ({
       <circle cx="256" cy="256" r="12" fill="#FAFAFA" />
     </svg>
   );
-};
+});
+SpiralLogo.displayName = 'SpiralLogo';

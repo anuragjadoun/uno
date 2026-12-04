@@ -13,6 +13,8 @@ import {
   VolumeX,
   BookOpen,
   Timer,
+  ArrowLeftRight,
+  MessageCircle,
 } from 'lucide-react';
 import type { HouseRules, PublicGameState } from '../types/uno';
 import type { OfflinePendingSlot } from '../hooks/useUnoSession';
@@ -95,7 +97,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   };
 
   const isFlipMode = gameState.rules.gameMode === 'flip';
-  const totalCards = gameState.deckCount * (isFlipMode ? 112 : 108);
+  const isNoMercyMode = gameState.rules.gameMode === 'no_mercy';
+  const totalCards = gameState.deckCount * (isNoMercyMode ? 168 : isFlipMode ? 112 : 108);
   const canStart = isHost && gameState.players.length >= 2;
   const isOnline = gameState.mode === 'online';
 
@@ -366,26 +369,28 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               )}
             </div>
 
-            {/* Game Mode Selector: Normal UNO vs UNO Flip */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-1">
+            {/* Game Mode Selector: Normal UNO vs UNO Flip vs No Mercy */}
+            <div className="flex flex-col gap-3 py-1">
               <div className="flex items-start gap-3">
                 <Repeat className="w-4 h-4 text-[#FBBF24] mt-0.5 shrink-0" />
                 <div>
                   <p className="text-sm font-semibold text-white">Game Mode</p>
                   <p className="text-xs text-rose-200/70">
-                    {isFlipMode
-                      ? 'Dual-sided Light & Dark deck with Flip cards'
-                      : 'Classic 108-card multiplayer rules'}
+                    {isNoMercyMode
+                      ? '168-card deck, +2/+4/+6/+10 stacking, 25-card KO & Draw Until Playable'
+                      : isFlipMode
+                        ? 'Dual-sided Light & Dark deck with Flip cards'
+                        : 'Classic 108-card multiplayer rules'}
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#100407] border border-red-500/20 rounded-xl shrink-0">
+              <div className="grid grid-cols-3 gap-1 p-1 bg-[#100407] border border-red-500/20 rounded-xl w-full">
                 <button
                   type="button"
                   disabled={!isHost}
                   onClick={() => onUpdateRules({ gameMode: 'normal' })}
-                  className={`min-h-[38px] px-3 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
-                    !isFlipMode
+                  className={`w-full min-w-0 min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap text-center ${
+                    gameState.rules.gameMode === 'normal'
                       ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
                       : 'text-rose-300/70 hover:text-white'
                   } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
@@ -396,7 +401,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   type="button"
                   disabled={!isHost}
                   onClick={() => onUpdateRules({ gameMode: 'flip' })}
-                  className={`min-h-[38px] px-3 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                  className={`w-full min-w-0 min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap text-center ${
                     isFlipMode
                       ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
                       : 'text-rose-300/70 hover:text-white'
@@ -404,8 +409,52 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 >
                   UNO Flip
                 </button>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() => onUpdateRules({ gameMode: 'no_mercy' })}
+                  className={`w-full min-w-0 min-h-[38px] px-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap text-center ${
+                    isNoMercyMode
+                      ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                      : 'text-rose-300/70 hover:text-white'
+                  } ${!isHost ? 'cursor-default' : 'cursor-pointer'}`}
+                >
+                  No Mercy
+                </button>
               </div>
             </div>
+
+            {/* Conditional 0 & 7 Swap Rules Toggle (ONLY visible in No Mercy) */}
+            {isNoMercyMode && (
+              <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
+                <div className="flex items-start gap-3">
+                  <ArrowLeftRight className="w-4 h-4 text-[#FBBF24] mt-0.5 shrink-0" />
+                  <div>
+                    <p className="text-sm font-semibold text-white">0 &amp; 7 Swap Rules</p>
+                    <p className="text-xs text-rose-200/70">
+                      Play 0 to rotate all hands · Play 7 to swap hands with any opponent
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={!isHost}
+                  onClick={() =>
+                    onUpdateRules({
+                      zeroSevenSwapEnabled: !gameState.rules.zeroSevenSwapEnabled,
+                    })
+                  }
+                  aria-pressed={Boolean(gameState.rules.zeroSevenSwapEnabled)}
+                  className={`min-h-[40px] min-w-[64px] px-3 rounded-xl text-xs font-bold transition-colors shrink-0 ${
+                    gameState.rules.zeroSevenSwapEnabled
+                      ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                      : 'bg-[#240C12] border border-red-500/30 text-rose-300/60'
+                  } ${!isHost ? 'opacity-80 cursor-default' : 'cursor-pointer'}`}
+                >
+                  {gameState.rules.zeroSevenSwapEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
+            )}
 
             {/* 10s Turn Timer Toggle */}
             <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
@@ -435,18 +484,53 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </button>
             </div>
 
+            {/* In-Game Chat Toggle */}
+            {(() => {
+              const isChatOn = gameState.rules.chatEnabled !== false;
+              return (
+                <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
+                  <div className="flex items-start gap-3">
+                    <MessageCircle className="w-4 h-4 text-[#FBBF24] mt-0.5 shrink-0" />
+                    <div>
+                      <p className="text-sm font-semibold text-white">In-Game Chat</p>
+                      <p className="text-xs text-rose-200/70">
+                        Allow public &amp; private 1-on-1 chat during the match
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => onUpdateRules({ chatEnabled: !isChatOn })}
+                    aria-pressed={isChatOn}
+                    className={`min-h-[40px] min-w-[64px] px-3 rounded-xl text-xs font-bold transition-colors shrink-0 ${
+                      isChatOn
+                        ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                        : 'bg-[#240C12] border border-red-500/30 text-rose-300/60'
+                    } ${!isHost ? 'opacity-80 cursor-default' : 'cursor-pointer'}`}
+                  >
+                    {isChatOn ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              );
+            })()}
+
             {/* Stacking Toggle */}
             <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
               <div className="flex items-start gap-3">
                 <Layers className="w-4 h-4 text-[#FBBF24] mt-0.5 shrink-0" />
                 <div>
                   <p className="text-sm font-semibold text-white">
-                    {isFlipMode
-                      ? 'Stacking (+1, Wild +2, +5)'
-                      : 'Stacking (+2 on +2, +4 on +4)'}
+                    {isNoMercyMode
+                      ? 'Stacking (+2 ≤ +4 ≤ +6 ≤ +10)'
+                      : isFlipMode
+                        ? 'Stacking (+1, Wild +2, +5)'
+                        : 'Stacking (+2 on +2, +4 on +4)'}
                   </p>
                   <p className="text-xs text-rose-200/70">
-                    Pass the penalty to the next player by stacking matching draw cards
+                    {isNoMercyMode
+                      ? 'Stack any equal or higher draw card (+2, +4, Wild +6, Wild +10)'
+                      : 'Pass the penalty to the next player by stacking matching draw cards'}
                   </p>
                 </div>
               </div>
@@ -467,16 +551,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </button>
             </div>
 
-            {/* Strict 1-Card Draw Rule Info */}
+            {/* Draw Limit Info */}
             <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
               <div>
                 <p className="text-sm font-semibold text-white">Draw Limit</p>
                 <p className="text-xs text-rose-200/70">
-                  Draw 1 card per turn, then play a valid card or tap Pass Turn
+                  {isNoMercyMode
+                    ? 'Draw cards 1-by-1 until you draw a playable card (or hit 25 cards)'
+                    : 'Draw 1 card per turn, then play a valid card or tap Pass Turn'}
                 </p>
               </div>
               <span className="px-2.5 py-1 rounded-lg bg-[#100407]/80 border border-red-500/20 text-xs font-semibold text-rose-100 shrink-0">
-                1 Card
+                {isNoMercyMode ? 'Until Playable' : '1 Card'}
               </span>
             </div>
 
@@ -534,7 +620,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       </main>
 
       {/* Dedicated letsplayuno Rules Modal */}
-      <RulesModal isOpen={showRules} onClose={() => setShowRules(false)} />
+      <RulesModal
+        isOpen={showRules}
+        onClose={() => setShowRules(false)}
+        initialTab={gameState.rules.gameMode}
+      />
     </div>
   );
 };

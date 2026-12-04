@@ -15,6 +15,17 @@
     background-color: #0A0406;
     color: #FFF1F2;
     overscroll-behavior: none;
+  }
+
+  html,
+  body,
+  button,
+  [role="button"],
+  a,
+  input,
+  textarea,
+  select {
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
 }

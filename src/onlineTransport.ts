@@ -2,6 +2,7 @@ import Peer, { type DataConnection } from 'peerjs';
 import type {
   ActiveReaction,
   ClientToHostMessage,
+  HostToClientMessage,
   PublicGameState,
   UnoCard,
 } from './types/uno';
@@ -32,6 +33,7 @@ export interface OnlineSyncedState {
 type OnlineWireMessage =
   | { type: '__online_action'; sessionId: string; msg: ClientToHostMessage }
   | { type: '__online_state'; state: OnlineSyncedState }
+  | { type: '__online_msg'; msg: HostToClientMessage }
   | { type: '__hb_ping'; t: number }
   | { type: '__hb_pong'; t: number }
   | { type: '__room_closed' };
@@ -67,6 +69,8 @@ export interface OnlineHostHandle {
   roomCode: string;
   connectionsRef: { current: Map<string, DataConnection> };
   publishState: (state: OnlineSyncedState) => Promise<void>;
+  sendToAll: (msg: HostToClientMessage) => void;
+  sendToSession: (targetSessionId: string, msg: HostToClientMessage) => void;
   close: () => Promise<void>;
 }
 
@@ -204,6 +208,35 @@ export function createOnlineHostRoom(options: {
                 } else {
                   connectionsRef.current.delete(peerId);
                   lastSeenMap.delete(peerId);
+                }
+              }
+            },
+            sendToAll: (msg: HostToClientMessage) => {
+              if (closed) return;
+              const packet: OnlineWireMessage = { type: '__online_msg', msg };
+              for (const [peerId, conn] of connectionsRef.current.entries()) {
+                if (conn && conn.open) {
+                  try {
+                    conn.send(packet);
+                  } catch {
+                    // isolated error handling
+                  }
+                } else {
+                  connectionsRef.current.delete(peerId);
+                  lastSeenMap.delete(peerId);
+                }
+              }
+            },
+            sendToSession: (targetSessionId: string, msg: HostToClientMessage) => {
+              if (closed || !targetSessionId) return;
+              const peerId = peerBySession.get(targetSessionId);
+              if (!peerId) return;
+              const conn = connectionsRef.current.get(peerId);
+              if (conn && conn.open) {
+                try {
+                  conn.send({ type: '__online_msg', msg } satisfies OnlineWireMessage);
+                } catch {
+                  // isolated error handling
                 }
               }
             },
@@ -374,6 +407,7 @@ export function joinOnlineGuestRoom(options: {
   sessionId: string;
   helloMsg: Extract<ClientToHostMessage, { type: 'hello' }>;
   onState: (state: OnlineSyncedState) => void;
+  onMessage?: (msg: HostToClientMessage) => void;
   onRoomMissing: () => void;
   onConnectionChange: (connected: boolean) => void;
 }): Promise<OnlineGuestHandle> {
@@ -567,6 +601,11 @@ export function joinOnlineGuestRoom(options: {
           if (packet.type === '__room_closed') {
             cleanupAll();
             options.onRoomMissing();
+            return;
+          }
+
+          if (packet.type === '__online_msg' && packet.msg) {
+            options.onMessage?.(packet.msg);
             return;
           }
 

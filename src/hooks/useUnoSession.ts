@@ -3,6 +3,9 @@ import Peer, { type DataConnection } from 'peerjs';
 import type {
   ActiveReaction,
   CardColor,
+  ChatMessage,
+  ChatPrivatePacket,
+  ChatPublicPacket,
   ClientToHostMessage,
   ConnectionMode,
   HostPlayer,
@@ -22,6 +25,7 @@ import {
   applyPassTurn,
   applyPlayCard,
   applyPlayMultipleCards,
+  applyResolveColorRoulette,
   applyTimeoutSkip,
   generateId,
   generateRoomPin,
@@ -55,6 +59,8 @@ const DEFAULT_RULES: HouseRules = {
   drawUntilPlayable: false,
   startingCards: 7,
   turnTimerEnabled: false,
+  zeroSevenSwapEnabled: false,
+  chatEnabled: true,
 };
 
 const PEER_PREFIX = 'uno-lan-room-';
@@ -101,6 +107,12 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
   const [myPlayerId, setMyPlayerId] = useState<string | null>(null);
   const [myHand, setMyHand] = useState<UnoCard[]>([]);
   const [reactions, setReactions] = useState<ActiveReaction[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const myPlayerIdRef = useRef<string | null>(null);
+  myPlayerIdRef.current = myPlayerId;
+  const gameStateRef = useRef<PublicGameState | null>(null);
+  gameStateRef.current = gameState;
+  const seenChatIdsRef = useRef<Set<string>>(new Set());
 
   // Offline hotspot pairing state
   const [offlineSlot, setOfflineSlot] = useState<OfflinePendingSlot | null>(null);
@@ -149,6 +161,94 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       setReactions((prev) => prev.filter((r) => r.id !== reaction.id));
     }, 2400);
   }, []);
+
+  const appendChatMessage = useCallback((msg: ChatMessage, playPopIfIncoming: boolean) => {
+    if (seenChatIdsRef.current.has(msg.id)) return;
+    seenChatIdsRef.current.add(msg.id);
+    if (seenChatIdsRef.current.size > 120) {
+      const oldest = seenChatIdsRef.current.values().next().value;
+      if (oldest !== undefined) seenChatIdsRef.current.delete(oldest);
+    }
+    setChatMessages((prev) => {
+      const next = [...prev, msg];
+      return next.length > 60 ? next.slice(-60) : next;
+    });
+    if (playPopIfIncoming && msg.senderId !== myPlayerIdRef.current) {
+      soundEngine.playEvent('chat');
+    }
+  }, []);
+
+  const routeHostChat = useCallback(
+    (
+      match: HostMatchState,
+      senderId: string,
+      msgId: string,
+      targetId: string | null | undefined,
+      rawText: string
+    ) => {
+      if (match.publicState.rules.chatEnabled === false) return;
+      const cleanText = rawText.trim().slice(0, 200);
+      if (!cleanText) return;
+      const sender = match.players.find((p) => p.id === senderId);
+      if (!sender) return;
+
+      if (!targetId) {
+        const packet: ChatPublicPacket = {
+          type: 'CHAT_PUBLIC',
+          id: msgId,
+          senderId: sender.id,
+          senderName: sender.name,
+          text: cleanText,
+          timestamp: Date.now(),
+        };
+        appendChatMessage(packet, true);
+        for (const ch of channelsRef.current.values()) {
+          if (ch.playerId) {
+            ch.send(packet);
+          }
+        }
+        if (onlineHostRef.current) {
+          onlineHostRef.current.sendToAll(packet);
+        }
+        return;
+      }
+
+      const target = match.players.find((p) => p.id === targetId);
+      if (!target || target.id === sender.id) return;
+
+      const packet: ChatPrivatePacket = {
+        type: 'CHAT_PRIVATE',
+        id: msgId,
+        senderId: sender.id,
+        senderName: sender.name,
+        targetId: target.id,
+        targetName: target.name,
+        text: cleanText,
+        timestamp: Date.now(),
+      };
+
+      if (target.isHost) {
+        // Guest -> Host whisper: store only on Host, forward to NOBODY else
+        appendChatMessage(packet, true);
+        return;
+      }
+
+      // Host -> Guest B stores on Host; Guest A -> Guest B is NEVER stored on Host
+      if (sender.isHost) {
+        appendChatMessage(packet, false);
+      }
+
+      for (const ch of channelsRef.current.values()) {
+        if (ch.playerId === target.id) {
+          ch.send(packet);
+        }
+      }
+      if (onlineHostRef.current && target.sessionId) {
+        onlineHostRef.current.sendToSession(target.sessionId, packet);
+      }
+    },
+    [appendChatMessage]
+  );
 
   const buildOnlinePayload = useCallback(
     (
@@ -340,7 +440,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
           players,
           publicState: {
             ...match.publicState,
-            deckCount: getDeckCountForPlayers(players.length),
+            deckCount: getDeckCountForPlayers(players.length, match.publicState.rules.gameMode),
             lastActionText: `${cleanName} joined the table`,
           },
         });
@@ -384,8 +484,13 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         return;
       }
 
+      if (msg.type === 'chat_send') {
+        routeHostChat(match, playerId, msg.id, msg.targetId, msg.text);
+        return;
+      }
+
       if (msg.type === 'play_card') {
-        const res = applyPlayCard(match, playerId, msg.cardId, msg.chosenColor);
+        const res = applyPlayCard(match, playerId, msg.cardId, msg.chosenColor, msg.swapTargetId);
         if (res.error) {
           ch.send({ type: 'error_toast', message: res.error });
           return;
@@ -395,7 +500,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       }
 
       if (msg.type === 'play_multi_cards') {
-        const res = applyPlayMultipleCards(match, playerId, msg.cardId);
+        const res = applyPlayMultipleCards(match, playerId, msg.cardId, msg.swapTargetId);
         if (res.error) {
           ch.send({ type: 'error_toast', message: res.error });
           return;
@@ -406,6 +511,16 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
 
       if (msg.type === 'choose_first_wild_color') {
         const res = applyChooseFirstWildColor(match, playerId, msg.chosenColor);
+        if (res.error) {
+          ch.send({ type: 'error_toast', message: res.error });
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'resolve_color_roulette') {
+        const res = applyResolveColorRoulette(match, playerId, msg.chosenColor);
         if (res.error) {
           ch.send({ type: 'error_toast', message: res.error });
           return;
@@ -453,7 +568,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         broadcastHostState(res.match);
       }
     },
-    [broadcastHostState, broadcastReaction]
+    [broadcastHostState, broadcastReaction, routeHostChat]
   );
 
   // Process action events pushed to Online room by joined players
@@ -495,7 +610,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
             players,
             publicState: {
               ...match.publicState,
-              deckCount: getDeckCountForPlayers(players.length),
+              deckCount: getDeckCountForPlayers(players.length, match.publicState.rules.gameMode),
               lastActionText: `${existing.name} reconnected`,
             },
           });
@@ -536,7 +651,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
           players,
           publicState: {
             ...match.publicState,
-            deckCount: getDeckCountForPlayers(players.length),
+            deckCount: getDeckCountForPlayers(players.length, match.publicState.rules.gameMode),
             lastActionText: `${cleanName} joined the table`,
           },
         });
@@ -580,8 +695,13 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         return;
       }
 
+      if (msg.type === 'chat_send') {
+        routeHostChat(match, playerId, msg.id, msg.targetId, msg.text);
+        return;
+      }
+
       if (msg.type === 'play_card') {
-        const res = applyPlayCard(match, playerId, msg.cardId, msg.chosenColor);
+        const res = applyPlayCard(match, playerId, msg.cardId, msg.chosenColor, msg.swapTargetId);
         if (res.error) {
           sendOnlineError(res.error);
           return;
@@ -591,7 +711,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       }
 
       if (msg.type === 'play_multi_cards') {
-        const res = applyPlayMultipleCards(match, playerId, msg.cardId);
+        const res = applyPlayMultipleCards(match, playerId, msg.cardId, msg.swapTargetId);
         if (res.error) {
           sendOnlineError(res.error);
           return;
@@ -602,6 +722,16 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
 
       if (msg.type === 'choose_first_wild_color') {
         const res = applyChooseFirstWildColor(match, playerId, msg.chosenColor);
+        if (res.error) {
+          sendOnlineError(res.error);
+          return;
+        }
+        broadcastHostState(res.match);
+        return;
+      }
+
+      if (msg.type === 'resolve_color_roulette') {
+        const res = applyResolveColorRoulette(match, playerId, msg.chosenColor);
         if (res.error) {
           sendOnlineError(res.error);
           return;
@@ -649,7 +779,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         broadcastHostState(res.match);
       }
     },
-    [broadcastHostState, broadcastReaction]
+    [broadcastHostState, broadcastReaction, routeHostChat]
   );
 
   const registerHostChannel = useCallback(
@@ -778,6 +908,8 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     setGameState(null);
     setMyPlayerId(null);
     setMyHand([]);
+    setChatMessages([]);
+    seenChatIdsRef.current.clear();
     setOfflineSlot(null);
     setOfflineGuestAnswer('');
     setErrorMsg(null);
@@ -873,6 +1005,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
             pendingDrawCount: 0,
             pendingDrawType: null,
             awaitingFirstWildColor: false,
+            awaitingColorRoulette: false,
             hasDrawnThisTurn: false,
             finishedRankings: [],
             winnerId: null,
@@ -1061,6 +1194,24 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         return;
       }
 
+      if (msg.type === 'CHAT_PUBLIC') {
+        if (gameStateRef.current?.rules.chatEnabled === false) return;
+        appendChatMessage(msg, true);
+        return;
+      }
+
+      if (msg.type === 'CHAT_PRIVATE') {
+        if (gameStateRef.current?.rules.chatEnabled === false) return;
+        if (
+          msg.targetId !== myPlayerIdRef.current &&
+          msg.senderId !== myPlayerIdRef.current
+        ) {
+          return;
+        }
+        appendChatMessage(msg, true);
+        return;
+      }
+
       if (msg.type === 'error_toast') {
         showToast(msg.message);
         return;
@@ -1072,7 +1223,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         setErrorMsg(reason);
       }
     },
-    [leaveSession, pushReaction, showToast]
+    [appendChatMessage, leaveSession, pushReaction, showToast]
   );
 
   // Join Online Room by 8-digit PIN
@@ -1140,6 +1291,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
             showToast(synced.errorNotice.message);
           }
         },
+        onMessage: handleGuestMessage,
         onRoomMissing: () => {
           if (intentionallyLeavingRef.current) return;
           leaveSession();
@@ -1172,7 +1324,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
           setErrorMsg(message);
         });
     },
-    [leaveSession, pushReaction, showToast]
+    [handleGuestMessage, leaveSession, pushReaction, showToast]
   );
 
   // Join Fast LAN Table by 4-digit PIN
@@ -1482,8 +1634,12 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
           });
           return;
         }
+        if (msg.type === 'chat_send') {
+          routeHostChat(match, myPlayerId, msg.id, msg.targetId, msg.text);
+          return;
+        }
         if (msg.type === 'play_card') {
-          const res = applyPlayCard(match, myPlayerId, msg.cardId, msg.chosenColor);
+          const res = applyPlayCard(match, myPlayerId, msg.cardId, msg.chosenColor, msg.swapTargetId);
           if (res.error) {
             showToast(res.error);
             return;
@@ -1492,7 +1648,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
           return;
         }
         if (msg.type === 'play_multi_cards') {
-          const res = applyPlayMultipleCards(match, myPlayerId, msg.cardId);
+          const res = applyPlayMultipleCards(match, myPlayerId, msg.cardId, msg.swapTargetId);
           if (res.error) {
             showToast(res.error);
             return;
@@ -1502,6 +1658,15 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         }
         if (msg.type === 'choose_first_wild_color') {
           const res = applyChooseFirstWildColor(match, myPlayerId, msg.chosenColor);
+          if (res.error) {
+            showToast(res.error);
+            return;
+          }
+          broadcastHostState(res.match);
+          return;
+        }
+        if (msg.type === 'resolve_color_roulette') {
+          const res = applyResolveColorRoulette(match, myPlayerId, msg.chosenColor);
           if (res.error) {
             showToast(res.error);
             return;
@@ -1562,7 +1727,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         }
       }
     },
-    [broadcastHostState, broadcastReaction, myPlayerId, role, showToast]
+    [broadcastHostState, broadcastReaction, myPlayerId, role, routeHostChat, showToast]
   );
 
   // Host-only lobby controls
@@ -1571,11 +1736,13 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       if (role !== 'host' || !hostMatchRef.current) return;
       const match = hostMatchRef.current;
       if (match.publicState.phase !== 'lobby') return;
+      const nextRules = { ...match.publicState.rules, ...patch };
       broadcastHostState({
         ...match,
         publicState: {
           ...match.publicState,
-          rules: { ...match.publicState.rules, ...patch },
+          rules: nextRules,
+          deckCount: getDeckCountForPlayers(match.players.length, nextRules.gameMode),
         },
       });
     },
@@ -1615,7 +1782,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         players,
         publicState: {
           ...match.publicState,
-          deckCount: getDeckCountForPlayers(players.length),
+          deckCount: getDeckCountForPlayers(players.length, match.publicState.rules.gameMode),
           lastActionText: `${target.name} was removed from the table`,
         },
       });
@@ -1648,6 +1815,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
       hand: [],
       cardCount: 0,
       isFinished: false,
+      isEliminated: false,
       finishRank: null,
       calledUno: false,
       unoVulnerable: false,
@@ -1668,6 +1836,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         pendingDrawCount: 0,
         pendingDrawType: null,
         awaitingFirstWildColor: false,
+        awaitingColorRoulette: false,
         hasDrawnThisTurn: false,
         finishedRankings: [],
         winnerId: null,
@@ -1675,7 +1844,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         lastActionText: 'Returned to lobby',
         lastSoundEvent: null,
         turnTimerNonce: 0,
-        deckCount: getDeckCountForPlayers(players.length),
+        deckCount: getDeckCountForPlayers(players.length, match.publicState.rules.gameMode),
       },
     });
   }, [broadcastHostState, role]);
@@ -1687,16 +1856,69 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     [sendAction]
   );
 
+  const sendChatMessage = useCallback(
+    (rawText: string, targetId?: string | null) => {
+      const currentState = gameStateRef.current;
+      const meId = myPlayerIdRef.current;
+      if (!currentState || !meId || currentState.rules.chatEnabled === false) return;
+      const cleanText = rawText.trim().slice(0, 200);
+      if (!cleanText) return;
+
+      const msgId = generateId('chat');
+      if (role === 'guest') {
+        const me = currentState.players.find((p) => p.id === meId);
+        if (!me) return;
+        if (!targetId) {
+          appendChatMessage(
+            {
+              type: 'CHAT_PUBLIC',
+              id: msgId,
+              senderId: me.id,
+              senderName: me.name,
+              text: cleanText,
+              timestamp: Date.now(),
+            },
+            false
+          );
+        } else {
+          const target = currentState.players.find((p) => p.id === targetId);
+          if (!target || target.id === me.id) return;
+          appendChatMessage(
+            {
+              type: 'CHAT_PRIVATE',
+              id: msgId,
+              senderId: me.id,
+              senderName: me.name,
+              targetId: target.id,
+              targetName: target.name,
+              text: cleanText,
+              timestamp: Date.now(),
+            },
+            false
+          );
+        }
+      }
+
+      sendAction({
+        type: 'chat_send',
+        id: msgId,
+        targetId: targetId || null,
+        text: cleanText,
+      });
+    },
+    [appendChatMessage, role, sendAction]
+  );
+
   const playCard = useCallback(
-    (cardId: string, chosenColor?: CardColor) => {
-      sendAction({ type: 'play_card', cardId, chosenColor });
+    (cardId: string, chosenColor?: CardColor, swapTargetId?: string) => {
+      sendAction({ type: 'play_card', cardId, chosenColor, swapTargetId });
     },
     [sendAction]
   );
 
   const playMultiCards = useCallback(
-    (cardId: string) => {
-      sendAction({ type: 'play_multi_cards', cardId });
+    (cardId: string, swapTargetId?: string) => {
+      sendAction({ type: 'play_multi_cards', cardId, swapTargetId });
     },
     [sendAction]
   );
@@ -1704,6 +1926,13 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
   const chooseFirstWildColor = useCallback(
     (chosenColor: CardColor) => {
       sendAction({ type: 'choose_first_wild_color', chosenColor });
+    },
+    [sendAction]
+  );
+
+  const resolveColorRoulette = useCallback(
+    (chosenColor: CardColor) => {
+      sendAction({ type: 'resolve_color_roulette', chosenColor });
     },
     [sendAction]
   );
@@ -1784,6 +2013,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     myPlayerId,
     myHand,
     reactions,
+    chatMessages,
     offlineSlot,
     offlineGuestAnswer,
     createTable,
@@ -1802,11 +2032,13 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     playCard,
     playMultiCards,
     chooseFirstWildColor,
+    resolveColorRoulette,
     drawCard,
     passTurn,
     callUno,
     catchUno,
     sendReaction,
+    sendChatMessage,
     setErrorMsg,
   };
 }

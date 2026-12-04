@@ -32,16 +32,16 @@ const COLOR_STYLES: Record<WildColor, { bg: string }> = {
     bg: 'bg-gradient-to-br from-amber-400 to-orange-500',
   },
   pink: {
-    bg: 'bg-gradient-to-br from-[#EC4899] to-fuchsia-800',
+    bg: 'bg-gradient-to-br from-[#FF2A85] to-[#C21460]',
   },
   teal: {
-    bg: 'bg-gradient-to-br from-[#14B8A6] to-cyan-800',
+    bg: 'bg-gradient-to-br from-[#00D2FF] to-[#0099CC]',
   },
   orange: {
-    bg: 'bg-gradient-to-br from-[#F97316] to-red-700',
+    bg: 'bg-gradient-to-br from-[#FF7A00] to-[#CC5500]',
   },
   purple: {
-    bg: 'bg-gradient-to-br from-[#A855F7] to-indigo-900',
+    bg: 'bg-gradient-to-br from-[#5B21B6] to-[#3B0F82]',
   },
   wild: {
     bg: 'bg-gradient-to-br from-zinc-800 via-neutral-900 to-black',
@@ -53,10 +53,17 @@ const WILD_DOT_BG: Record<CardColor, string> = {
   blue: 'bg-sky-400',
   green: 'bg-emerald-400',
   yellow: 'bg-amber-400',
-  pink: 'bg-[#EC4899]',
-  teal: 'bg-[#14B8A6]',
-  orange: 'bg-[#F97316]',
-  purple: 'bg-[#A855F7]',
+  pink: 'bg-[#FF2A85]',
+  teal: 'bg-[#00D2FF]',
+  orange: 'bg-[#FF7A00]',
+  purple: 'bg-[#5B21B6]',
+};
+
+const DARK_COLOR_SYMBOLS: Record<'pink' | 'teal' | 'orange' | 'purple', string> = {
+  pink: '◆',
+  teal: '▲',
+  orange: '●',
+  purple: '■',
 };
 
 const SIZE_CLASSES: Record<UnoCardSize, string> = {
@@ -77,10 +84,14 @@ function getCornerLabel(value: CardValue): string {
       return '⇄';
     case 'flip':
       return '⟳';
+    case 'discard_all':
+      return 'ALL';
     case 'draw1':
       return '+1';
     case 'draw2':
       return '+2';
+    case 'draw4':
+      return '+4';
     case 'draw5':
       return '+5';
     case 'wild':
@@ -89,14 +100,22 @@ function getCornerLabel(value: CardValue): string {
       return '+2';
     case 'wild4':
       return '+4';
+    case 'wild_reverse_draw4':
+      return '⇄4';
+    case 'wild6':
+      return '+6';
+    case 'wild10':
+      return '+10';
     case 'wild_draw_color':
       return '+C';
+    case 'wild_color_roulette':
+      return '◎';
     default:
       return value;
   }
 }
 
-function CenterSymbol({
+const CenterSymbol = React.memo(function CenterSymbol({
   face,
   size,
   activeSide,
@@ -129,10 +148,10 @@ function CenterSymbol({
       >
         {isDarkSide ? (
           <>
-            <div className="bg-[#EC4899]" />
-            <div className="bg-[#14B8A6]" />
-            <div className="bg-[#F97316]" />
-            <div className="bg-[#A855F7]" />
+            <div className="bg-[#FF2A85]" />
+            <div className="bg-[#00D2FF]" />
+            <div className="bg-[#FF7A00]" />
+            <div className="bg-[#5B21B6]" />
           </>
         ) : (
           <>
@@ -146,7 +165,43 @@ function CenterSymbol({
     );
   }
 
-  if (face.value === 'wild4' || face.value === 'wild2' || face.value === 'wild_draw_color') {
+  if (face.value === 'wild_color_roulette') {
+    const wheelDim = isLarge
+      ? 'w-12 h-12 sm:w-14 sm:h-14'
+      : isExtraSmall
+        ? 'w-5 h-5'
+        : isSmall
+          ? 'w-7 h-7 sm:w-8 sm:h-8'
+          : 'w-10 h-10';
+    return (
+      <div className={`relative ${wheelDim} rounded-full overflow-hidden border-2 border-white shadow-inner grid grid-cols-2 grid-rows-2`}>
+        <div className="bg-rose-500" />
+        <div className="bg-sky-400" />
+        <div className="bg-amber-400" />
+        <div className="bg-emerald-400" />
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="w-[56%] h-[56%] rounded-full bg-zinc-950 border border-white/90 flex items-center justify-center shadow">
+            <span
+              className={`font-display font-black text-white leading-none ${
+                isLarge ? 'text-sm sm:text-base' : isExtraSmall ? 'text-[8px]' : 'text-[10px]'
+              }`}
+            >
+              ?
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (
+    face.value === 'wild4' ||
+    face.value === 'wild2' ||
+    face.value === 'wild_draw_color' ||
+    face.value === 'wild_reverse_draw4' ||
+    face.value === 'wild6' ||
+    face.value === 'wild10'
+  ) {
     const cardW = isLarge
       ? 'w-3.5 h-5 sm:w-4 sm:h-6'
       : isExtraSmall
@@ -155,13 +210,23 @@ function CenterSymbol({
           ? 'w-2 h-3 sm:w-2.5 sm:h-3.5'
           : 'w-3 h-4.5';
 
-    const c1 = isDarkSide ? 'bg-[#EC4899]' : 'bg-rose-500';
-    const c2 = isDarkSide ? 'bg-[#14B8A6]' : 'bg-sky-400';
-    const c3 = isDarkSide ? 'bg-[#F97316]' : 'bg-amber-400';
-    const c4 = isDarkSide ? 'bg-[#A855F7]' : 'bg-emerald-400';
+    const c1 = isDarkSide ? 'bg-[#FF2A85]' : 'bg-rose-500';
+    const c2 = isDarkSide ? 'bg-[#00D2FF]' : 'bg-sky-400';
+    const c3 = isDarkSide ? 'bg-[#FF7A00]' : 'bg-amber-400';
+    const c4 = isDarkSide ? 'bg-[#5B21B6]' : 'bg-emerald-400';
 
     const badgeTxt =
-      face.value === 'wild2' ? '+2' : face.value === 'wild_draw_color' ? '+C' : null;
+      face.value === 'wild2'
+        ? '+2'
+        : face.value === 'wild_draw_color'
+          ? '+C'
+          : face.value === 'wild_reverse_draw4'
+            ? '⇄+4'
+            : face.value === 'wild6'
+              ? '+6'
+              : face.value === 'wild10'
+                ? '+10'
+                : null;
 
     return (
       <div className="relative flex items-center justify-center w-full h-full">
@@ -181,14 +246,42 @@ function CenterSymbol({
         </div>
         {badgeTxt && (
           <span
-            className={`absolute font-display font-black ${
-              isLarge ? 'text-base sm:text-lg' : isExtraSmall ? 'text-[9px]' : 'text-xs'
-            } text-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)]`}
+            className={`absolute font-display font-black whitespace-nowrap ${
+              isLarge
+                ? 'text-sm sm:text-base'
+                : isExtraSmall
+                  ? 'text-[8px]'
+                  : isSmall
+                    ? 'text-[10px]'
+                    : 'text-xs'
+            } text-white px-1 rounded bg-black/55 drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)]`}
           >
             {badgeTxt}
           </span>
         )}
       </div>
+    );
+  }
+
+  if (face.value === 'discard_all') {
+    const iconDim = isLarge
+      ? 'w-10 h-10 sm:w-12 sm:h-12'
+      : isExtraSmall
+        ? 'w-4 h-4'
+        : isSmall
+          ? 'w-5 h-5 sm:w-6 sm:h-6'
+          : 'w-9 h-9';
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className={`${iconDim} ${symbolInkClass}`}
+        fill="none"
+      >
+        <rect x="4" y="6" width="9" height="12" rx="2" stroke="currentColor" strokeWidth="2.1" opacity="0.6" />
+        <rect x="7.5" y="4" width="9" height="12" rx="2" stroke="currentColor" strokeWidth="2.1" opacity="0.82" />
+        <rect x="11" y="7" width="9" height="12" rx="2" fill="currentColor" fillOpacity="0.2" stroke="currentColor" strokeWidth="2.3" />
+        <path d="M13.5 13h4m-2-2v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
     );
   }
 
@@ -223,7 +316,7 @@ function CenterSymbol({
     return (
       <svg
         viewBox="0 0 24 24"
-        className={`${iconDim} text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.55)]`}
+        className={`${iconDim} ${isYellow ? 'text-zinc-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.6)]' : 'text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.55)]'}`}
         fill="none"
       >
         <circle cx="10.5" cy="12.5" r="7" stroke="currentColor" strokeWidth="2.4" />
@@ -290,7 +383,12 @@ function CenterSymbol({
     );
   }
 
-  if (face.value === 'draw1' || face.value === 'draw2' || face.value === 'draw5') {
+  if (
+    face.value === 'draw1' ||
+    face.value === 'draw2' ||
+    face.value === 'draw4' ||
+    face.value === 'draw5'
+  ) {
     const txtSize = isLarge
       ? 'text-2xl sm:text-3xl'
       : isExtraSmall
@@ -298,7 +396,14 @@ function CenterSymbol({
         : isSmall
           ? 'text-base sm:text-lg'
           : 'text-2xl';
-    const drawText = face.value === 'draw1' ? '+1' : face.value === 'draw5' ? '+5' : '+2';
+    const drawText =
+      face.value === 'draw1'
+        ? '+1'
+        : face.value === 'draw4'
+          ? '+4'
+          : face.value === 'draw5'
+            ? '+5'
+            : '+2';
     return (
       <span className={`font-display font-black ${txtSize} tracking-tight ${symbolInkClass}`}>
         {drawText}
@@ -324,9 +429,9 @@ function CenterSymbol({
       {face.value}
     </span>
   );
-}
+});
 
-export const UnoCardView: React.FC<UnoCardViewProps> = ({
+export const UnoCardView: React.FC<UnoCardViewProps> = React.memo(({
   card,
   faceOverride,
   activeSide = 'LIGHT',
@@ -408,17 +513,27 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
   const palette = COLOR_STYLES[face.color];
   const corner = getCornerLabel(face.value);
   const isYellow = face.color === 'yellow' && activeSide === 'LIGHT';
+  const isCyanDark = face.color === 'teal' && activeSide === 'DARK';
   const isWild = face.color === 'wild';
   const isDarkSide = activeSide === 'DARK';
+  const darkShape =
+    isDarkSide &&
+    (face.color === 'pink' ||
+      face.color === 'teal' ||
+      face.color === 'orange' ||
+      face.color === 'purple')
+      ? DARK_COLOR_SYMBOLS[face.color]
+      : '';
   const cornerSize =
     size === 'lg'
       ? 'text-sm'
       : size === 'xxs' || size === 'xs'
-        ? 'text-[10px]'
+        ? 'text-[9px]'
         : 'text-xs';
-  const cornerColorClass = isYellow
-    ? 'text-zinc-950 [text-shadow:0_1px_0_rgba(255,255,255,0.65)]'
-    : 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]';
+  const cornerColorClass =
+    isYellow || isCyanDark
+      ? 'text-zinc-950 [text-shadow:0_1px_0_rgba(255,255,255,0.65)]'
+      : 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]';
 
   const handlePointerDown: React.PointerEventHandler<HTMLButtonElement> = (e) => {
     if (!onLongPress) return;
@@ -504,10 +619,10 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
           >
             {isDarkSide ? (
               <>
-                <div className="bg-[#EC4899]" />
-                <div className="bg-[#14B8A6]" />
-                <div className="bg-[#F97316]" />
-                <div className="bg-[#A855F7]" />
+                <div className="bg-[#FF2A85]" />
+                <div className="bg-[#00D2FF]" />
+                <div className="bg-[#FF7A00]" />
+                <div className="bg-[#5B21B6]" />
               </>
             ) : (
               <>
@@ -524,18 +639,20 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
         </div>
       </div>
 
-      {/* Top-left corner index */}
+      {/* Top-left corner index (+ colorblind symbol on UNO Flip Dark Side) */}
       <span
-        className={`absolute ${isCompact ? 'top-1 left-1.5' : 'top-1.5 left-2'} font-display font-black ${cornerSize} ${cornerColorClass} leading-none pointer-events-none`}
+        className={`absolute ${isCompact ? 'top-1 left-1' : 'top-1.5 left-1.5'} font-display font-black ${cornerSize} ${cornerColorClass} leading-none pointer-events-none inline-flex items-center gap-0.5`}
       >
-        {corner}
+        <span>{corner}</span>
+        {darkShape && <span className="text-[0.8em] opacity-90">{darkShape}</span>}
       </span>
 
-      {/* Bottom-right corner index */}
+      {/* Bottom-right corner index (+ colorblind symbol on UNO Flip Dark Side) */}
       <span
-        className={`absolute ${isCompact ? 'bottom-1 right-1.5' : 'bottom-1.5 right-2'} font-display font-black ${cornerSize} ${cornerColorClass} leading-none rotate-180 pointer-events-none`}
+        className={`absolute ${isCompact ? 'bottom-1 right-1' : 'bottom-1.5 right-1.5'} font-display font-black ${cornerSize} ${cornerColorClass} leading-none rotate-180 pointer-events-none inline-flex items-center gap-0.5`}
       >
-        {corner}
+        <span>{corner}</span>
+        {darkShape && <span className="text-[0.8em] opacity-90">{darkShape}</span>}
       </span>
 
       {/* Active Wild Color indicator dot on top discard */}
@@ -547,4 +664,5 @@ export const UnoCardView: React.FC<UnoCardViewProps> = ({
       )}
     </button>
   );
-};
+});
+UnoCardView.displayName = 'UnoCardView';

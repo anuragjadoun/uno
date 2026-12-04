@@ -5,7 +5,7 @@ export type DarkColor = 'pink' | 'teal' | 'orange' | 'purple';
 export type CardColor = LightColor | DarkColor;
 export type WildColor = CardColor | 'wild';
 export type FlipSide = 'LIGHT' | 'DARK';
-export type GameMode = 'normal' | 'flip';
+export type GameMode = 'normal' | 'flip' | 'no_mercy';
 
 export type CardValue =
   | '0'
@@ -22,13 +22,19 @@ export type CardValue =
   | 'skip_all'
   | 'reverse'
   | 'flip'
+  | 'discard_all'
   | 'draw1'
   | 'draw2'
+  | 'draw4'
   | 'draw5'
   | 'wild'
   | 'wild2'
   | 'wild4'
-  | 'wild_draw_color';
+  | 'wild_reverse_draw4'
+  | 'wild6'
+  | 'wild10'
+  | 'wild_draw_color'
+  | 'wild_color_roulette';
 
 export interface CardFace {
   color: WildColor;
@@ -48,6 +54,8 @@ export interface HouseRules {
   drawUntilPlayable: boolean;
   startingCards: 5 | 7 | 10;
   turnTimerEnabled?: boolean;
+  zeroSevenSwapEnabled?: boolean;
+  chatEnabled?: boolean;
 }
 
 export type ConnectionMode = 'lan' | 'offline' | 'online';
@@ -64,6 +72,7 @@ export interface PublicPlayer {
   connected: boolean;
   cardCount: number;
   isFinished: boolean;
+  isEliminated?: boolean;
   finishRank: number | null;
   calledUno: boolean;
   unoVulnerable: boolean;
@@ -80,7 +89,17 @@ export interface ActiveReaction {
   timestamp: number;
 }
 
-export type PendingDrawType = 'draw1' | 'draw2' | 'wild2' | 'wild4' | 'draw5' | null;
+export type PendingDrawType =
+  | 'draw1'
+  | 'draw2'
+  | 'draw4'
+  | 'wild2'
+  | 'wild4'
+  | 'wild_reverse_draw4'
+  | 'draw5'
+  | 'wild6'
+  | 'wild10'
+  | null;
 
 export interface UnoOffender {
   playerId: string;
@@ -106,13 +125,14 @@ export interface PublicGameState {
   pendingDrawCount: number;
   pendingDrawType: PendingDrawType;
   awaitingFirstWildColor: boolean;
+  awaitingColorRoulette?: boolean;
   hasDrawnThisTurn: boolean;
   finishedRankings: string[];
   winnerId: string | null;
   unoOffender: UnoOffender | null;
   lastActionText: string;
   lastNoticePlayerId?: string | null;
-  lastNoticeKind?: 'uno' | 'catch' | 'timeout' | null;
+  lastNoticeKind?: 'uno' | 'catch' | 'timeout' | 'knockout' | null;
   lastSoundEvent: SoundEvent | null;
   turnNonce: number;
   turnTimerNonce?: number;
@@ -129,7 +149,30 @@ export type SoundEvent =
   | 'timeout'
   | 'rankup'
   | 'victory'
-  | 'reaction';
+  | 'reaction'
+  | 'chat';
+
+export interface ChatPublicPacket {
+  type: 'CHAT_PUBLIC';
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  timestamp: number;
+}
+
+export interface ChatPrivatePacket {
+  type: 'CHAT_PRIVATE';
+  id: string;
+  senderId: string;
+  senderName: string;
+  targetId: string;
+  targetName: string;
+  text: string;
+  timestamp: number;
+}
+
+export type ChatMessage = ChatPublicPacket | ChatPrivatePacket;
 
 export interface SyncPayload {
   state: PublicGameState;
@@ -156,13 +199,19 @@ export type ClientToHostMessage =
       type: 'play_card';
       cardId: string;
       chosenColor?: CardColor;
+      swapTargetId?: string;
     }
   | {
       type: 'play_multi_cards';
       cardId: string;
+      swapTargetId?: string;
     }
   | {
       type: 'choose_first_wild_color';
+      chosenColor: CardColor;
+    }
+  | {
+      type: 'resolve_color_roulette';
       chosenColor: CardColor;
     }
   | {
@@ -182,6 +231,12 @@ export type ClientToHostMessage =
       emoji: ReactionEmoji;
     }
   | {
+      type: 'chat_send';
+      id: string;
+      targetId?: string | null;
+      text: string;
+    }
+  | {
       type: 'ping';
       t: number;
     };
@@ -195,6 +250,8 @@ export type HostToClientMessage =
       type: 'reaction_broadcast';
       reaction: ActiveReaction;
     }
+  | ChatPublicPacket
+  | ChatPrivatePacket
   | {
       type: 'kicked';
       reason: string;

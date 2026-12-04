@@ -216,7 +216,7 @@ function AvatarGlyph({ id }: { id: AvatarId }) {
   }
 }
 
-export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
+export const PlayerAvatar: React.FC<PlayerAvatarProps> = React.memo(({
   avatarId,
   size = 'md',
   className = '',
@@ -242,4 +242,5 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({
       </svg>
     </div>
   );
-};
+});
+PlayerAvatar.displayName = 'PlayerAvatar';
