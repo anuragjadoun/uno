@@ -555,6 +555,7 @@ export function startNewMatch(
       lastNoticeKind: null,
       lastSoundEvent: startSound,
       turnNonce: 1,
+      turnTimerNonce: 1,
       deckCount,
     },
   };
@@ -746,6 +747,7 @@ export function applyPlayCard(
         lastNoticeKind: null,
         lastSoundEvent: 'rankup',
         turnNonce: publicState.turnNonce + 1,
+        turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
       },
     };
     return { match: syncPublicPlayers(updated) };
@@ -949,6 +951,7 @@ export function applyPlayCard(
       lastNoticeKind: null,
       lastSoundEvent: sound,
       turnNonce: publicState.turnNonce + 1,
+      turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
     },
   };
 
@@ -1092,6 +1095,7 @@ export function applyPlayMultipleCards(
         lastNoticeKind: null,
         lastSoundEvent: 'rankup',
         turnNonce: publicState.turnNonce + 1,
+        turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
       },
     };
     return { match: syncPublicPlayers(updated) };
@@ -1132,6 +1136,7 @@ export function applyPlayMultipleCards(
       lastNoticeKind: null,
       lastSoundEvent: 'card',
       turnNonce: publicState.turnNonce + 1,
+      turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
     },
   };
   return { match: syncPublicPlayers(updated) };
@@ -1181,6 +1186,7 @@ export function applyDrawCard(
         lastNoticeKind: null,
         lastSoundEvent: res.reshuffled ? 'shuffle' : 'card',
         turnNonce: publicState.turnNonce + 1,
+        turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
       },
     };
     return { match: syncPublicPlayers(updated) };
@@ -1217,6 +1223,7 @@ export function applyDrawCard(
         lastNoticeKind: null,
         lastSoundEvent: 'card',
         turnNonce: publicState.turnNonce + 1,
+        turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
       },
     };
     return { match: syncPublicPlayers(updated) };
@@ -1291,6 +1298,7 @@ export function applyPassTurn(
       lastNoticeKind: null,
       lastSoundEvent: 'card',
       turnNonce: publicState.turnNonce + 1,
+      turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
     },
   };
   return { match: syncPublicPlayers(updated) };
@@ -1427,5 +1435,59 @@ export function applyCatchUno(
       turnNonce: publicState.turnNonce + 1,
     },
   };
+  return { match: syncPublicPlayers(updated) };
+}
+
+export function applyTimeoutSkip(
+  match: HostMatchState
+): { match: HostMatchState } {
+  const { publicState } = match;
+  if (publicState.phase !== 'playing') return { match };
+
+  const currentIdx = publicState.currentPlayerIndex;
+  const currentPlayer = match.players[currentIdx];
+  if (!currentPlayer || currentPlayer.isFinished) {
+    return { match };
+  }
+
+  const players = match.players.map((p) => ({ ...p, hand: [...p.hand] }));
+  let drawPile = [...match.drawPile];
+  let discardPile = [...match.discardPile];
+
+  if (publicState.pendingDrawCount > 0) {
+    const res = drawFromPiles(drawPile, discardPile, publicState.pendingDrawCount);
+    drawPile = res.drawPile;
+    discardPile = res.discardPile;
+    players[currentIdx].hand.push(...res.drawn);
+    players[currentIdx] = normalizeUnoFlags(players[currentIdx]);
+  }
+
+  players[currentIdx].calledUno = false;
+
+  const nextIndex = advanceActiveIndex(players, currentIdx, 1, publicState.direction);
+  if (players[nextIndex] && players[nextIndex].hand.length >= 2) {
+    players[nextIndex].calledUno = false;
+  }
+
+  const updated: HostMatchState = {
+    players,
+    drawPile,
+    discardPile,
+    publicState: {
+      ...publicState,
+      currentPlayerIndex: nextIndex,
+      pendingDrawCount: 0,
+      pendingDrawType: null,
+      awaitingFirstWildColor: false,
+      hasDrawnThisTurn: false,
+      lastActionText: `⏱️ ${currentPlayer.name} skipped — did not play a card within 10 seconds!`,
+      lastNoticePlayerId: currentPlayer.id,
+      lastNoticeKind: 'timeout',
+      lastSoundEvent: 'timeout',
+      turnNonce: publicState.turnNonce + 1,
+      turnTimerNonce: (publicState.turnTimerNonce ?? 0) + 1,
+    },
+  };
+
   return { match: syncPublicPlayers(updated) };
 }

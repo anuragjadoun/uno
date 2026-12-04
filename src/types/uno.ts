@@ -47,6 +47,7 @@ export interface HouseRules {
   stackDrawCards: boolean;
   drawUntilPlayable: boolean;
   startingCards: 5 | 7 | 10;
+  turnTimerEnabled?: boolean;
 }
 
 export type ConnectionMode = 'lan' | 'offline' | 'online';
@@ -111,9 +112,10 @@ export interface PublicGameState {
   unoOffender: UnoOffender | null;
   lastActionText: string;
   lastNoticePlayerId?: string | null;
-  lastNoticeKind?: 'uno' | 'catch' | null;
+  lastNoticeKind?: 'uno' | 'catch' | 'timeout' | null;
   lastSoundEvent: SoundEvent | null;
   turnNonce: number;
+  turnTimerNonce?: number;
   deckCount: number;
 }
 
@@ -124,6 +126,7 @@ export type SoundEvent =
   | 'flip'
   | 'uno'
   | 'catch'
+  | 'timeout'
   | 'rankup'
   | 'victory'
   | 'reaction';

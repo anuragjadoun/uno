@@ -12,6 +12,7 @@ import {
   Volume2,
   VolumeX,
   BookOpen,
+  Timer,
 } from 'lucide-react';
 import type { HouseRules, PublicGameState } from '../types/uno';
 import type { OfflinePendingSlot } from '../hooks/useUnoSession';
@@ -404,6 +405,34 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                   UNO Flip
                 </button>
               </div>
+            </div>
+
+            {/* 10s Turn Timer Toggle */}
+            <div className="flex items-center justify-between gap-4 py-1 border-t border-red-500/15 pt-3">
+              <div className="flex items-start gap-3">
+                <Timer className="w-4 h-4 text-[#FBBF24] mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm font-semibold text-white">10s Turn Timer</p>
+                  <p className="text-xs text-rose-200/70">
+                    Auto-skip turn if no card is played within 10 seconds
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!isHost}
+                onClick={() =>
+                  onUpdateRules({ turnTimerEnabled: !gameState.rules.turnTimerEnabled })
+                }
+                aria-pressed={Boolean(gameState.rules.turnTimerEnabled)}
+                className={`min-h-[40px] min-w-[64px] px-3 rounded-xl text-xs font-bold transition-colors shrink-0 ${
+                  gameState.rules.turnTimerEnabled
+                    ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-md shadow-red-600/30'
+                    : 'bg-[#240C12] border border-red-500/30 text-rose-300/60'
+                } ${!isHost ? 'opacity-80 cursor-default' : 'cursor-pointer'}`}
+              >
+                {gameState.rules.turnTimerEnabled ? 'ON' : 'OFF'}
+              </button>
             </div>
 
             {/* Stacking Toggle */}

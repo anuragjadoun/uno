@@ -22,6 +22,7 @@ import {
   applyPassTurn,
   applyPlayCard,
   applyPlayMultipleCards,
+  applyTimeoutSkip,
   generateId,
   generateRoomPin,
   getDeckCountForPlayers,
@@ -53,6 +54,7 @@ const DEFAULT_RULES: HouseRules = {
   stackDrawCards: true,
   drawUntilPlayable: false,
   startingCards: 7,
+  turnTimerEnabled: false,
 };
 
 const PEER_PREFIX = 'uno-lan-room-';
@@ -878,6 +880,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
             lastActionText: 'Table created · Waiting for players',
             lastSoundEvent: null,
             turnNonce: 0,
+            turnTimerNonce: 0,
             deckCount: 1,
           },
         };
@@ -1671,6 +1674,7 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
         unoOffender: null,
         lastActionText: 'Returned to lobby',
         lastSoundEvent: null,
+        turnTimerNonce: 0,
         deckCount: getDeckCountForPlayers(players.length),
       },
     });
@@ -1733,6 +1737,34 @@ export function useUnoSession(playerName: string, avatarId: AvatarId) {
     },
     [sendAction]
   );
+
+  // Host-authoritative 10s turn timer auto-skip enforcement
+  const turnTimerEnabled = Boolean(gameState?.rules.turnTimerEnabled);
+  const turnTimerNonce = gameState?.turnTimerNonce ?? 0;
+  const gamePhase = gameState?.phase;
+
+  useEffect(() => {
+    if (role !== 'host' || gamePhase !== 'playing' || !turnTimerEnabled) {
+      return;
+    }
+
+    const activeTurnTimerNonce = turnTimerNonce;
+    const timeoutId = window.setTimeout(() => {
+      const current = hostMatchRef.current;
+      if (!current) return;
+      if (
+        current.publicState.phase !== 'playing' ||
+        !current.publicState.rules.turnTimerEnabled ||
+        (current.publicState.turnTimerNonce ?? 0) !== activeTurnTimerNonce
+      ) {
+        return;
+      }
+      const res = applyTimeoutSkip(current);
+      broadcastHostState(res.match);
+    }, 10000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [role, gamePhase, turnTimerEnabled, turnTimerNonce, broadcastHostState]);
 
   // Clean up on unmount
   useEffect(() => {

@@ -67,6 +67,9 @@ class SoundEngine {
       case 'catch':
         this.playCatchAlert();
         break;
+      case 'timeout':
+        this.playTimeoutAlert();
+        break;
       case 'rankup':
         this.playRankUpChime();
         break;
@@ -216,6 +219,27 @@ class SoundEngine {
       gain.connect(ctx.destination);
       osc.start(t);
       osc.stop(t + 0.11);
+    });
+  }
+
+  playTimeoutAlert(): void {
+    const ctx = this.getCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [520, 390];
+
+    notes.forEach((f, idx) => {
+      const t = now + idx * 0.095;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.12);
     });
   }
 

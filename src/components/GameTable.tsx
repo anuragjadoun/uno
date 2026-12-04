@@ -121,6 +121,35 @@ export const GameTable: React.FC<GameTableProps> = ({
   const isMyTurn = Boolean(
     currentTurnPlayer && currentTurnPlayer.id === myPlayerId && !myPlayer?.isFinished
   );
+
+  const turnTimerEnabled = Boolean(gameState.rules.turnTimerEnabled);
+  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(10);
+
+  useEffect(() => {
+    setPendingWildCard(null);
+    if (gameState.phase !== 'playing' || !turnTimerEnabled) {
+      setTurnSecondsLeft(10);
+      return;
+    }
+    const deadline = Date.now() + 10000;
+    setTurnSecondsLeft(10);
+    const interval = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setTurnSecondsLeft(remaining);
+    }, 200);
+    return () => window.clearInterval(interval);
+  }, [
+    gameState.phase,
+    turnTimerEnabled,
+    gameState.turnTimerNonce,
+    gameState.currentPlayerIndex,
+  ]);
+
+  useEffect(() => {
+    if (!isMyTurn || gameState.phase !== 'playing') {
+      setPendingWildCard(null);
+    }
+  }, [isMyTurn, gameState.phase]);
   const isDrawLocked =
     isMyTurn &&
     gameState.phase === 'playing' &&
@@ -453,15 +482,29 @@ export const GameTable: React.FC<GameTableProps> = ({
           )}
 
           <span className="text-rose-200/40" aria-hidden="true">·</span>
-          <span className={isMyTurn ? 'font-bold text-[#FBBF24]' : 'text-rose-200/80'}>
-            {isMyTurn
-              ? gameState.pendingDrawCount > 0
-                ? gameState.rules.stackDrawCards
-                  ? `Your Turn · Stack or Draw +${gameState.pendingDrawCount}`
-                  : `Your Turn · Draw +${gameState.pendingDrawCount}`
-                : 'Your Turn'
-              : `Turn: ${currentTurnPlayer?.name || '...'}`}
-          </span>
+          <div className="inline-flex items-center gap-1.5">
+            <span className={isMyTurn ? 'font-bold text-[#FBBF24]' : 'text-rose-200/80'}>
+              {isMyTurn
+                ? gameState.pendingDrawCount > 0
+                  ? gameState.rules.stackDrawCards
+                    ? `Your Turn · Stack or Draw +${gameState.pendingDrawCount}`
+                    : `Your Turn · Draw +${gameState.pendingDrawCount}`
+                  : 'Your Turn'
+                : `Turn: ${currentTurnPlayer?.name || '...'}`}
+            </span>
+            {gameState.phase === 'playing' && turnTimerEnabled && (
+              <span
+                className={`inline-flex items-center gap-1 font-mono-num font-bold text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                  turnSecondsLeft <= 3
+                    ? 'bg-gradient-to-r from-amber-500/30 to-red-600/45 border-red-400 text-amber-200 shadow-sm shadow-red-600/40 animate-pulse'
+                    : 'bg-[#200A10]/90 border-red-500/35 text-rose-100'
+                }`}
+              >
+                <span aria-hidden="true">•</span>
+                <span>{turnSecondsLeft}s</span>
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Table Side Indicator Badge for UNO Flip */}
@@ -588,19 +631,22 @@ export const GameTable: React.FC<GameTableProps> = ({
           </div>
         )}
 
-        {/* UNO / Catch Notification Banner with Player Avatar OR Standard Last Action */}
+        {/* UNO / Catch / Timeout Notification Banner with Player Avatar OR Standard Last Action */}
         {(() => {
           const noticePlayer = gameState.lastNoticePlayerId
             ? gameState.players.find((pl) => pl.id === gameState.lastNoticePlayerId) || null
             : null;
           if (noticePlayer && gameState.lastNoticeKind) {
             const isCatch = gameState.lastNoticeKind === 'catch';
+            const isTimeout = gameState.lastNoticeKind === 'timeout';
             return (
               <div
                 className={`mt-3 px-3 py-1.5 rounded-2xl border flex items-center gap-2 text-xs font-semibold max-w-md ${
                   isCatch
                     ? 'bg-rose-950/80 border-rose-500/60 text-rose-200 shadow-md'
-                    : 'bg-amber-950/70 border-amber-400/50 text-amber-200 shadow-md'
+                    : isTimeout
+                      ? 'bg-amber-950/85 border-red-500/60 text-amber-100 shadow-md shadow-red-950/50'
+                      : 'bg-amber-950/70 border-amber-400/50 text-amber-200 shadow-md'
                 }`}
               >
                 <PlayerAvatar avatarId={noticePlayer.avatarId} size="xs" />
