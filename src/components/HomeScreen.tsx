@@ -127,7 +127,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <button
             type="button"
             onClick={() => setShowRules(true)}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[#1E090F]/90 border border-red-500/25 text-rose-100 hover:bg-[#280D15] flex items-center gap-2 text-xs font-medium transition-colors shrink-0 backdrop-blur-md cursor-pointer"
+            className="min-h-[44px] px-3.5 rounded-xl bg-[#1E090F] border border-red-500/30 text-rose-100 hover:bg-[#280D15] flex items-center gap-2 text-xs font-medium transition-colors shrink-0 cursor-pointer"
             aria-label="View game rules"
           >
             <BookOpen className="w-4 h-4 text-[#FBBF24]" />
@@ -137,7 +137,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <button
             type="button"
             onClick={onToggleMute}
-            className="min-h-[44px] min-w-[44px] px-3.5 rounded-xl bg-[#1E090F]/90 border border-red-500/25 text-rose-100 hover:bg-[#280D15] flex items-center gap-2 text-xs font-medium transition-colors shrink-0 backdrop-blur-md cursor-pointer"
+            className="min-h-[44px] min-w-[44px] px-3.5 rounded-xl bg-[#1E090F] border border-red-500/30 text-rose-100 hover:bg-[#280D15] flex items-center gap-2 text-xs font-medium transition-colors shrink-0 cursor-pointer"
             aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
           >
             {muted ? (
@@ -191,7 +191,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {/* Reconnect Banner if previous session saved */}
           {savedRoom && (
-            <div className="mt-5 w-full max-w-md bg-[#16080C]/90 border border-amber-400/40 border-t-amber-300/50 backdrop-blur-md rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-[0_12px_32px_rgba(0,0,0,0.65)]">
+            <div className="mt-5 w-full max-w-md bg-gradient-to-b from-[#210A11] to-[#110408] border border-amber-400/45 border-t-amber-300/55 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-[0_12px_32px_rgba(0,0,0,0.72)]">
               <div className="text-left min-w-0">
                 <p className="text-xs font-semibold text-[#FBBF24]">
                   Previous table found · {savedRoom.mode === 'online' ? `Online PIN ${savedRoom.pin}` : `PIN ${savedRoom.pin}`}
@@ -222,7 +222,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {/* Install App Card (automatically hidden when already installed / standalone) */}
           {!isInstalled && (
-            <div className="mt-6 w-full max-w-md bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-2xl p-4 text-left flex items-center justify-between gap-3">
+            <div className="mt-6 w-full max-w-md bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.72)] rounded-2xl p-4 text-left flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="font-display font-bold text-sm text-white">
                   Install App
@@ -245,7 +245,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </section>
 
         {/* Right Interactive Setup Card */}
-        <section className="lg:col-span-7 w-full max-w-lg mx-auto lg:max-w-none bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5 sm:p-7">
+        <section className="lg:col-span-7 w-full max-w-lg mx-auto lg:max-w-none bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.72)] rounded-3xl p-5 sm:p-7">
           {/* Editable Display Name + Unique SVG Avatar Picker */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -525,8 +525,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Install Guidance Modal */}
       {showInstallGuide && (
-        <div className="fixed inset-0 z-50 bg-[#0A0406]/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#16080C]/95 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] rounded-3xl p-5">
+        <div className="fixed inset-0 z-50 bg-[#0A0406]/88 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.75)] rounded-3xl p-5">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display font-bold text-lg text-white">
                 {isIOS ? 'Install on iPhone / iPad' : 'Install letsplayuno'}

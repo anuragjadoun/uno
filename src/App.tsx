@@ -261,7 +261,7 @@ export default function App() {
       {/* Non-blocking Toast Alert */}
       {(toastMsg || localToast) && (
         <div
-          className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-[#16080C]/95 border border-amber-400/60 text-amber-200 text-xs font-semibold shadow-2xl backdrop-blur-md pointer-events-none"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-gradient-to-b from-[#210A11] to-[#110408] border border-amber-400/60 text-amber-200 text-xs font-semibold shadow-2xl pointer-events-none"
         >
           {localToast || toastMsg}
         </div>
@@ -269,8 +269,8 @@ export default function App() {
 
       {/* Leave Active Match Confirmation Modal */}
       {confirmLeaveOpen && (
-        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-[#16080C]/95 border border-red-500/30 border-t-red-400/40 shadow-[0_12px_40px_rgba(0,0,0,0.85)] backdrop-blur-md rounded-3xl p-5 text-center">
+        <div className="fixed inset-0 z-[70] bg-black/82 flex items-center justify-center p-4">
+          <div className="w-full max-w-xs bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/35 border-t-red-400/45 shadow-[0_12px_40px_rgba(0,0,0,0.88)] rounded-3xl p-5 text-center">
             <h3 className="font-display font-bold text-lg text-white">
               Leave active match?
             </h3>

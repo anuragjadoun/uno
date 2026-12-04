@@ -19,6 +19,7 @@ import type {
   ChatMessage,
   FlipSide,
   PublicGameState,
+  PublicPlayer,
   ReactionEmoji,
   UnoCard,
 } from '../types/uno';
@@ -126,6 +127,93 @@ const HandCardSlot = React.memo<HandCardSlotProps>(({
 });
 HandCardSlot.displayName = 'HandCardSlot';
 
+interface TableChatControlProps {
+  players: PublicPlayer[];
+  myPlayerId: string | null;
+  chatMessages: ChatMessage[];
+  onSendChat: (text: string, targetId?: string | null) => void;
+}
+
+const TableChatControl = React.memo<TableChatControlProps>(({
+  players,
+  myPlayerId,
+  chatMessages,
+  onSendChat,
+}) => {
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const seenChatIdsRef = useRef<Set<string>>(new Set(chatMessages.map((m) => m.id)));
+
+  useEffect(() => {
+    let newlyUnread = 0;
+    for (const msg of chatMessages) {
+      if (seenChatIdsRef.current.has(msg.id)) continue;
+      seenChatIdsRef.current.add(msg.id);
+      if (seenChatIdsRef.current.size > 150) {
+        const oldest = seenChatIdsRef.current.values().next().value;
+        if (oldest !== undefined) seenChatIdsRef.current.delete(oldest);
+      }
+      if (!isChatOpen && msg.senderId !== myPlayerId) {
+        if (
+          msg.type === 'CHAT_PUBLIC' ||
+          (msg.type === 'CHAT_PRIVATE' && msg.targetId === myPlayerId)
+        ) {
+          newlyUnread += 1;
+        }
+      }
+    }
+    if (newlyUnread > 0) {
+      setUnreadCount((prev) => prev + newlyUnread);
+    }
+  }, [chatMessages, isChatOpen, myPlayerId]);
+
+  useEffect(() => {
+    if (isChatOpen) {
+      setUnreadCount(0);
+    }
+  }, [isChatOpen]);
+
+  const handleClose = useCallback(() => {
+    setIsChatOpen(false);
+  }, []);
+
+  const handleToggle = useCallback(() => {
+    setIsChatOpen((prev) => !prev);
+  }, []);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={handleToggle}
+        className={`relative ml-0.5 h-[38px] w-[38px] rounded-full border flex items-center justify-center transition-colors active:scale-90 cursor-pointer shadow-sm shrink-0 ${
+          isChatOpen
+            ? 'bg-red-600/30 border-red-400 text-[#FBBF24]'
+            : 'bg-[#200A10] hover:bg-[#2A0E15] border-red-500/35 text-rose-100'
+        }`}
+        aria-label={unreadCount > 0 ? `Open chat (${unreadCount} unread)` : 'Open chat'}
+      >
+        <MessageCircle className="w-4 h-4" />
+        {unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 border border-white/90 text-white font-mono-num font-black text-[10px] leading-none flex items-center justify-center shadow-md">
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </span>
+        )}
+      </button>
+
+      <ChatDrawer
+        isOpen={isChatOpen}
+        onClose={handleClose}
+        players={players}
+        myPlayerId={myPlayerId}
+        messages={chatMessages}
+        onSendMessage={onSendChat}
+      />
+    </>
+  );
+});
+TableChatControl.displayName = 'TableChatControl';
+
 export const GameTable: React.FC<GameTableProps> = ({
   gameState,
   myPlayerId,
@@ -158,9 +246,6 @@ export const GameTable: React.FC<GameTableProps> = ({
   } | null>(null);
   const [shakingCardId, setShakingCardId] = useState<string | null>(null);
   const [isFlipping, setIsFlipping] = useState(false);
-  const [isChatOpen, setIsChatOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const seenChatIdsRef = useRef<Set<string>>(new Set(chatMessages.map((m) => m.id)));
 
   const chatEnabled = gameState.rules.chatEnabled !== false;
   const isFlipMode = gameState.rules.gameMode === 'flip';
@@ -169,40 +254,6 @@ export const GameTable: React.FC<GameTableProps> = ({
     isNoMercyMode && Boolean(gameState.rules.zeroSevenSwapEnabled);
   const activeSide: FlipSide = gameState.activeSide ?? 'LIGHT';
   const prevSideRef = useRef<FlipSide>(activeSide);
-
-  useEffect(() => {
-    if (!chatEnabled) {
-      setIsChatOpen(false);
-      setUnreadCount(0);
-      return;
-    }
-    let newlyUnread = 0;
-    for (const msg of chatMessages) {
-      if (seenChatIdsRef.current.has(msg.id)) continue;
-      seenChatIdsRef.current.add(msg.id);
-      if (seenChatIdsRef.current.size > 150) {
-        const oldest = seenChatIdsRef.current.values().next().value;
-        if (oldest !== undefined) seenChatIdsRef.current.delete(oldest);
-      }
-      if (!isChatOpen && msg.senderId !== myPlayerId) {
-        if (
-          msg.type === 'CHAT_PUBLIC' ||
-          (msg.type === 'CHAT_PRIVATE' && msg.targetId === myPlayerId)
-        ) {
-          newlyUnread += 1;
-        }
-      }
-    }
-    if (newlyUnread > 0) {
-      setUnreadCount((prev) => prev + newlyUnread);
-    }
-  }, [chatEnabled, chatMessages, isChatOpen, myPlayerId]);
-
-  useEffect(() => {
-    if (isChatOpen) {
-      setUnreadCount(0);
-    }
-  }, [isChatOpen]);
 
   useEffect(() => {
     if (prevSideRef.current !== activeSide) {
@@ -223,29 +274,10 @@ export const GameTable: React.FC<GameTableProps> = ({
     currentTurnPlayer && currentTurnPlayer.id === myPlayerId && !myPlayer?.isFinished
   );
 
-  const turnTimerEnabled = Boolean(gameState.rules.turnTimerEnabled);
-  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(10);
-
   useEffect(() => {
     setPendingWildCard(null);
     setPendingSevenSwap(null);
-    if (gameState.phase !== 'playing' || !turnTimerEnabled) {
-      setTurnSecondsLeft(10);
-      return;
-    }
-    const deadline = Date.now() + 10000;
-    setTurnSecondsLeft(10);
-    const interval = window.setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      setTurnSecondsLeft(remaining);
-    }, 200);
-    return () => window.clearInterval(interval);
-  }, [
-    gameState.phase,
-    turnTimerEnabled,
-    gameState.turnTimerNonce,
-    gameState.currentPlayerIndex,
-  ]);
+  }, [gameState.phase, gameState.turnTimerNonce, gameState.currentPlayerIndex]);
 
   useEffect(() => {
     if (!isMyTurn || gameState.phase !== 'playing') {
@@ -489,7 +521,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   return (
     <div className="h-[100dvh] w-full table-felt flex flex-col justify-between overflow-hidden select-none">
       {/* Top Header + Compact Multi-Row Players Grid */}
-      <header className="shrink-0 bg-[#16080C]/90 border-b border-red-500/25 border-t border-t-red-400/25 backdrop-blur-md z-20">
+      <header className="shrink-0 bg-gradient-to-b from-[#210A11] to-[#120509] border-b border-red-500/30 border-t border-t-red-400/25 z-20">
         {/* Compact Utility Row */}
         <div className="max-w-6xl mx-auto px-3 pt-2 pb-1.5 flex items-center justify-between gap-2">
           <button
@@ -662,33 +694,19 @@ export const GameTable: React.FC<GameTableProps> = ({
           )}
 
           <span className="text-rose-200/40" aria-hidden="true">·</span>
-          <div className="inline-flex items-center gap-1.5">
-            <span className={isMyTurn ? 'font-bold text-[#FBBF24]' : 'text-rose-200/80'}>
-              {isMyTurn
-                ? needColorRoulettePick
-                  ? 'Your Turn · Pick Roulette Color!'
-                  : gameState.pendingDrawCount > 0
-                    ? gameState.rules.stackDrawCards
-                      ? `Your Turn · Stack or Draw +${gameState.pendingDrawCount}`
-                      : `Your Turn · Draw +${gameState.pendingDrawCount}`
-                    : 'Your Turn'
-                : gameState.awaitingColorRoulette
-                  ? `Turn: ${currentTurnPlayer?.name || '...'} (Roulette)`
-                  : `Turn: ${currentTurnPlayer?.name || '...'}`}
-            </span>
-            {gameState.phase === 'playing' && turnTimerEnabled && (
-              <span
-                className={`inline-flex items-center gap-1 font-mono-num font-bold text-xs px-2 py-0.5 rounded-full border transition-colors ${
-                  turnSecondsLeft <= 3
-                    ? 'bg-gradient-to-r from-amber-500/30 to-red-600/45 border-red-400 text-amber-200 shadow-sm shadow-red-600/40 animate-pulse'
-                    : 'bg-[#200A10]/90 border-red-500/35 text-rose-100'
-                }`}
-              >
-                <span aria-hidden="true">•</span>
-                <span>{turnSecondsLeft}s</span>
-              </span>
-            )}
-          </div>
+          <span className={isMyTurn ? 'font-bold text-[#FBBF24]' : 'text-rose-200/80'}>
+            {isMyTurn
+              ? needColorRoulettePick
+                ? 'Your Turn · Pick Roulette Color!'
+                : gameState.pendingDrawCount > 0
+                  ? gameState.rules.stackDrawCards
+                    ? `Your Turn · Stack or Draw +${gameState.pendingDrawCount}`
+                    : `Your Turn · Draw +${gameState.pendingDrawCount}`
+                  : 'Your Turn'
+              : gameState.awaitingColorRoulette
+                ? `Turn: ${currentTurnPlayer?.name || '...'} (Roulette)`
+                : `Turn: ${currentTurnPlayer?.name || '...'}`}
+          </span>
         </div>
 
         {/* Table Side Indicator Badge for UNO Flip or No Mercy */}
@@ -857,10 +875,10 @@ export const GameTable: React.FC<GameTableProps> = ({
       </main>
 
       {/* Bottom Zone: Reaction & Static UNO!/CAUGHT! Bar + Equal-Appearance Hand */}
-      <footer className="shrink-0 bg-[#16080C]/90 border-t border-red-500/25 border-b border-b-red-400/20 backdrop-blur-md pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <footer className="shrink-0 bg-gradient-to-b from-[#1A070D] to-[#0E0306] border-t border-red-500/30 border-b border-b-red-400/20 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {/* Action & Emoji Reaction Bar */}
         <div className="max-w-5xl mx-auto px-3 pb-2 flex flex-wrap items-center justify-between gap-2">
-          {/* Quick 1-Tap Reactions + Circular In-Game Chat Icon Button */}
+          {/* Quick 1-Tap Reactions + Isolated Circular In-Game Chat Icon Button & Drawer */}
           <div className="flex items-center gap-1">
             {REACTION_LIST.map((emoji) => (
               <button
@@ -875,23 +893,12 @@ export const GameTable: React.FC<GameTableProps> = ({
             ))}
 
             {chatEnabled && (
-              <button
-                type="button"
-                onClick={() => setIsChatOpen((prev) => !prev)}
-                className={`relative ml-0.5 h-[38px] w-[38px] rounded-full border flex items-center justify-center transition-colors active:scale-90 cursor-pointer shadow-sm shrink-0 ${
-                  isChatOpen
-                    ? 'bg-red-600/30 border-red-400 text-[#FBBF24]'
-                    : 'bg-[#200A10] hover:bg-[#2A0E15] border-red-500/35 text-rose-100'
-                }`}
-                aria-label={unreadCount > 0 ? `Open chat (${unreadCount} unread)` : 'Open chat'}
-              >
-                <MessageCircle className="w-4 h-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 border border-white/90 text-white font-mono-num font-black text-[10px] leading-none flex items-center justify-center shadow-md">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
+              <TableChatControl
+                players={gameState.players}
+                myPlayerId={myPlayerId}
+                chatMessages={chatMessages}
+                onSendChat={onSendChat}
+              />
             )}
           </div>
 
@@ -961,8 +968,8 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {/* 4-Color Wild Picker Modal */}
       {(pendingWildCard || needFirstWildPick) && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-[#16080C]/95 border border-red-500/30 border-t-red-400/40 shadow-[0_12px_40px_rgba(0,0,0,0.85)] backdrop-blur-md rounded-3xl p-5 text-center">
+        <div className="fixed inset-0 z-50 bg-black/82 flex items-center justify-center p-4">
+          <div className="w-full max-w-xs bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/35 border-t-red-400/45 shadow-[0_12px_40px_rgba(0,0,0,0.88)] rounded-3xl p-5 text-center">
             <h3 className="font-display font-extrabold text-xl text-white">
               {needFirstWildPick
                 ? gameState.turnNonce <= 1
@@ -1002,8 +1009,8 @@ export const GameTable: React.FC<GameTableProps> = ({
 
       {/* Wild Color Roulette Picker Modal (No Mercy) */}
       {needColorRoulettePick && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xs bg-[#16080C]/95 border border-amber-400/50 border-t-amber-300/60 shadow-[0_12px_40px_rgba(0,0,0,0.9)] backdrop-blur-md rounded-3xl p-5 text-center">
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="w-full max-w-xs bg-gradient-to-b from-[#210A11] to-[#110408] border border-amber-400/50 border-t-amber-300/60 shadow-[0_12px_40px_rgba(0,0,0,0.9)] rounded-3xl p-5 text-center">
             <h3 className="font-display font-extrabold text-xl text-white">
               🎨 Color Roulette!
             </h3>
@@ -1181,17 +1188,6 @@ export const GameTable: React.FC<GameTableProps> = ({
             )}
           </motion.div>
         </div>
-      )}
-      {/* Lightweight Slide-Up In-Game Chat Drawer */}
-      {chatEnabled && (
-        <ChatDrawer
-          isOpen={isChatOpen}
-          onClose={() => setIsChatOpen(false)}
-          players={gameState.players}
-          myPlayerId={myPlayerId}
-          messages={chatMessages}
-          onSendMessage={onSendChat}
-        />
       )}
     </div>
   );

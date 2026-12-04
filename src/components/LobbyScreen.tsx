@@ -160,7 +160,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         <div className="lg:col-span-5 space-y-5">
           {/* Invite Card (LAN PIN, Online 8-digit PIN, or Offline Hotspot Pairing) */}
           {gameState.mode === 'lan' || isOnline ? (
-            <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5 text-center">
+            <section className="bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.72)] rounded-3xl p-5 text-center">
               <p className="text-xs font-medium text-rose-200/70">
                 {isOnline ? '8-Digit Online PIN' : 'Room PIN'}
               </p>
@@ -203,7 +203,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </section>
           ) : (
             isHost && (
-              <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5 space-y-4">
+              <section className="bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.72)] rounded-3xl p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="font-display font-bold text-base text-white">
@@ -284,7 +284,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           )}
 
           {/* Editable Name in Lobby */}
-          <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5">
+          <section className="bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.72)] rounded-3xl p-5">
             <label htmlFor="lobby-name" className="block text-xs font-semibold text-rose-100 mb-2">
               Edit Your Name
             </label>
@@ -303,7 +303,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         {/* Right Column: Live Roster & House Rules */}
         <div className="lg:col-span-7 space-y-5">
           {/* Live Roster */}
-          <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5">
+          <section className="bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.72)] rounded-3xl p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
               <h2 className="font-display font-bold text-lg text-white">
                 Players at Table ({gameState.players.length})
@@ -361,7 +361,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </section>
 
           {/* Host House Rules */}
-          <section className="bg-[#16080C]/90 border border-red-500/25 border-t-red-400/35 shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-md rounded-3xl p-5 space-y-4">
+          <section className="bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 border-t-red-400/40 shadow-[0_12px_32px_rgba(0,0,0,0.72)] rounded-3xl p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-display font-bold text-lg text-white">House Rules</h2>
               {!isHost && (
@@ -612,7 +612,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               </span>
             </button>
           ) : (
-            <div className="w-full min-h-[54px] px-6 rounded-2xl bg-[#16080C]/90 border border-red-500/25 text-rose-100 text-sm font-medium flex items-center justify-center backdrop-blur-md">
+            <div className="w-full min-h-[54px] px-6 rounded-2xl bg-gradient-to-b from-[#210A11] to-[#110408] border border-red-500/30 text-rose-100 text-sm font-medium flex items-center justify-center">
               Waiting for Host to start the match...
             </div>
           )}

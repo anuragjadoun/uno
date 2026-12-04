@@ -2181,7 +2181,7 @@ export function applyTimeoutSkip(
       awaitingFirstWildColor: false,
       awaitingColorRoulette: false,
       hasDrawnThisTurn: false,
-      lastActionText: `⏱️ ${currentPlayer.name} skipped — did not play a card within 10 seconds!`,
+      lastActionText: `⏱️ ${currentPlayer.name} skipped — took more than 10 seconds!`,
       lastNoticePlayerId: currentPlayer.id,
       lastNoticeKind: 'timeout',
       lastSoundEvent: 'timeout',
