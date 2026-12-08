@@ -1,6 +1,6 @@
 {
   "name": "UNO LAN — Same-WiFi Multiplayer",
   "description": "Zero-backend, lag-free mobile-first Multiplayer UNO Card Game for friends on the same Wi-Fi or Mobile Hotspot via WebRTC.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": []
 }

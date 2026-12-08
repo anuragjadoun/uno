@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Lock, MessageCircle, Send, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Lock, MessageCircle, Mic, Send, X } from 'lucide-react';
 import type { ChatMessage, PublicPlayer } from '../types/uno';
 
 interface ChatDrawerProps {
@@ -10,6 +10,40 @@ interface ChatDrawerProps {
   messages: ChatMessage[];
   onSendMessage: (text: string, targetId?: string | null) => void;
 }
+
+interface SpeechRecognitionResultAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  readonly length: number;
+  [index: number]: SpeechRecognitionResultAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  readonly results: {
+    readonly length: number;
+    [index: number]: SpeechRecognitionResultLike;
+  };
+}
+
+interface SpeechRecognitionErrorEventLike {
+  readonly error?: string;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort?: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
 
 const QUICK_CHATS = [
   'Nice move! 👏',
@@ -25,6 +59,15 @@ const CHAT_SCROLL_STYLE = {
   willChange: 'scroll-position',
 } as React.CSSProperties;
 
+function getSpeechRecognitionCtor(): SpeechRecognitionConstructor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
+}
+
 export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(({
   isOpen,
   onClose,
@@ -35,11 +78,35 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(({
 }) => {
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
   const [messageText, setMessageText] = useState('');
+  const [isListening, setIsListening] = useState(false);
+
   const streamRef = useRef<HTMLDivElement | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const baseTextRef = useRef<string>('');
+  const messageTextRef = useRef<string>('');
+  messageTextRef.current = messageText;
+
+  const speechSupported = useMemo(() => getSpeechRecognitionCtor() !== null, []);
 
   const otherPlayers = players.filter((p) => p.id !== myPlayerId);
   const selectedTarget =
     selectedTargetId ? otherPlayers.find((p) => p.id === selectedTargetId) || null : null;
+
+  const stopListening = useCallback(() => {
+    const rec = recognitionRef.current;
+    if (rec) {
+      recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+    setIsListening(false);
+  }, []);
 
   useEffect(() => {
     if (selectedTargetId && !otherPlayers.some((p) => p.id === selectedTargetId)) {
@@ -48,22 +115,103 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(({
   }, [otherPlayers, selectedTargetId]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      stopListening();
+      return;
+    }
     const el = streamRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [isOpen, messages.length]);
+  }, [isOpen, messages.length, stopListening]);
+
+  useEffect(() => {
+    return () => {
+      const rec = recognitionRef.current;
+      if (rec) {
+        recognitionRef.current = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try {
+          if (rec.abort) {
+            rec.abort();
+          } else {
+            rec.stop();
+          }
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
+
+  const handleToggleMic = useCallback(() => {
+    if (isListening || recognitionRef.current) {
+      stopListening();
+      return;
+    }
+
+    const SpeechRecognition = getSpeechRecognitionCtor();
+    if (!SpeechRecognition) return;
+
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'en-IN';
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      baseTextRef.current = messageTextRef.current.trim();
+
+      recognition.onresult = (event) => {
+        let transcript = '';
+        for (let i = 0; i < event.results.length; i += 1) {
+          transcript += event.results[i][0]?.transcript || '';
+        }
+        const cleanTranscript = transcript.trim();
+        const baseText = baseTextRef.current;
+        const combined = baseText
+          ? cleanTranscript
+            ? `${baseText} ${cleanTranscript}`
+            : baseText
+          : cleanTranscript;
+        setMessageText(combined.slice(0, 200));
+      };
+
+      recognition.onerror = (event) => {
+        const errCode = event?.error;
+        if (errCode !== 'aborted' && errCode !== 'no-speech') {
+          // Non-fatal mic permission or audio capture error; reset silently
+        }
+        recognitionRef.current = null;
+        setIsListening(false);
+      };
+
+      recognition.onend = () => {
+        recognitionRef.current = null;
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+    }
+  }, [isListening, stopListening]);
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
+      stopListening();
       const clean = messageText.trim();
       if (!clean) return;
       onSendMessage(clean, selectedTarget?.id ?? null);
       setMessageText('');
+      baseTextRef.current = '';
     },
-    [messageText, onSendMessage, selectedTarget?.id]
+    [messageText, onSendMessage, selectedTarget?.id, stopListening]
   );
 
   const handleQuickChip = useCallback(
@@ -210,7 +358,7 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(({
           )}
         </div>
 
-        {/* 1-Tap Chess-Style Quick Chat Chips + Natural Tap Input (No autoFocus) */}
+        {/* 1-Tap Chess-Style Quick Chat Chips + Natural Tap Input + Voice-to-Text Mic */}
         <div className="px-3.5 pt-2 border-t border-red-500/25 space-y-2 shrink-0">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {QUICK_CHATS.map((chip) => (
@@ -234,17 +382,37 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = React.memo(({
               value={messageText}
               onChange={(e) => setMessageText(e.target.value)}
               placeholder={
-                selectedTarget
-                  ? `Private whisper to ${selectedTarget.name}...`
-                  : 'Message everyone...'
+                isListening
+                  ? 'Listening... speak now'
+                  : selectedTarget
+                    ? `Private whisper to ${selectedTarget.name}...`
+                    : 'Message everyone...'
               }
               aria-label={
-                selectedTarget
-                  ? `Private whisper to ${selectedTarget.name}`
-                  : 'Message everyone'
+                isListening
+                  ? 'Listening... speak now'
+                  : selectedTarget
+                    ? `Private whisper to ${selectedTarget.name}`
+                    : 'Message everyone'
               }
               className="flex-1 min-w-0 min-h-[40px] px-3.5 rounded-xl bg-[#0E0306] border border-red-500/35 text-white placeholder-rose-300/45 text-xs focus:outline-none focus:border-red-500"
             />
+            {speechSupported && (
+              <button
+                type="button"
+                tabIndex={isOpen ? 0 : -1}
+                onClick={handleToggleMic}
+                aria-pressed={isListening}
+                aria-label={isListening ? 'Stop voice input' : 'Voice to text'}
+                className={`w-9 h-9 rounded-full border flex items-center justify-center shrink-0 active:scale-95 transition-transform duration-100 cursor-pointer ${
+                  isListening
+                    ? 'bg-red-600 text-white border-red-400 animate-pulse'
+                    : 'bg-[#240C12] border-red-500/35 text-rose-200 hover:bg-[#2F1018]'
+                }`}
+              >
+                <Mic className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="submit"
               tabIndex={isOpen ? 0 : -1}
